@@ -34,7 +34,13 @@ function AnimeDashboardContent() {
     filteredCatalog,
     searchResults,
     searchQuery,
+    hasSubmittedSearch,
     isSearchingApi,
+    isLoadingMoreSearch,
+    searchHasNextPage,
+    searchError,
+    executeSearch,
+    loadMoreSearch,
     isLoadingCatalog,
     isLoadingMoreCatalog,
     hasMoreCatalog,
@@ -61,18 +67,13 @@ function AnimeDashboardContent() {
   const textColor = isDarkMode ? '#FFFFFF' : '#18181B';
   const subTextColor = isDarkMode ? '#A1A1AA' : '#71717A';
 
-  const isSearching = ENABLE_SEARCH_TAB && searchQuery.trim().length > 0;
-
   // Determine what data to display based on active tab
   let displayData: AnimeItem[] = [];
-  let headerTitle = 'Öne Çıkanlar';
+  let headerTitle = 'Öne Çıkan Animeler';
 
-  if (
-    ENABLE_SEARCH_TAB &&
-    (currentTab === 'search' || (isSearching && currentTab !== 'favorites' && currentTab !== 'profile'))
-  ) {
-    displayData = searchResults.length > 0 ? searchResults : filteredCatalog;
-    headerTitle = isSearching ? `Sonuçlar: "${searchQuery}"` : 'Tenrai Arama & Keşfet';
+  if (currentTab === 'search') {
+    displayData = hasSubmittedSearch ? searchResults : [];
+    headerTitle = 'Anime Ara';
   } else if (currentTab === 'favorites') {
     displayData = filteredMyList;
     headerTitle = 'Favorilerim & Listem';
@@ -94,33 +95,65 @@ function AnimeDashboardContent() {
       {/* Top Bar with app icon, theme switcher, and avatar */}
       <Header onProfilePress={() => setCurrentTab('profile')} />
 
-      {/* Expandable Live Tenrai Search Bar (rendered only when Search tab is enabled) */}
-      {ENABLE_SEARCH_TAB && (isSearching || currentTab === 'search') && (
-        <SearchBar
-          placeholder="Tenrai API'de anime ara..."
-          autoFocus={currentTab === 'search'}
-        />
+      {/* Search Bar & Category Chips shown exclusively on Ara tab */}
+      {ENABLE_SEARCH_TAB && currentTab === 'search' && (
+        <SearchBar autoFocus={false} />
       )}
 
       {/* Status Filter Tabs above summary bar in "Favoriler" */}
-      {currentTab === 'favorites' && !isSearching && <StatusTabs />}
+      {currentTab === 'favorites' && <StatusTabs />}
 
-      {/* Section Title / Entries Summary & Sort/Filter Controls */}
-      <ListsHeader
-        title={headerTitle}
-        count={displayData.length}
-        showEntriesSummary={currentTab === 'favorites' && !isSearching}
-      />
+      {/* Section Title / Entries Summary & Sort/Filter Controls (hidden on Search before results) */}
+      {currentTab !== 'search' && (
+        <ListsHeader
+          title={headerTitle}
+          count={displayData.length}
+          showEntriesSummary={currentTab === 'favorites'}
+        />
+      )}
     </View>
   );
 
   const renderEmptyState = () => {
-    if (isSearching && isSearchingApi) {
+    if (currentTab === 'search') {
+      if (!hasSubmittedSearch) {
+        return null;
+      }
+
+      if (isSearchingApi) {
+        return (
+          <View style={styles.centerContainer}>
+            <ActivityIndicator size="large" color="#FFBE1A" />
+            <Text style={[styles.loadingText, { color: subTextColor }]}>
+              Animeler aranıyor...
+            </Text>
+          </View>
+        );
+      }
+
+      if (searchError) {
+        return (
+          <View style={styles.centerContainer}>
+            <Text style={[styles.emptyTitle, { color: textColor }]}>
+              Arama Başarısız Oldu
+            </Text>
+            <Text style={[styles.emptySubtitle, { color: subTextColor }]}>
+              {searchError}
+            </Text>
+            <Pressable style={styles.retryBtn} onPress={executeSearch}>
+              <Text style={styles.retryBtnText}>Tekrar Dene</Text>
+            </Pressable>
+          </View>
+        );
+      }
+
       return (
         <View style={styles.centerContainer}>
-          <ActivityIndicator size="large" color="#FFBE1A" />
-          <Text style={[styles.loadingText, { color: subTextColor }]}>
-            Tenrai API'de aranıyor...
+          <Text style={[styles.emptyTitle, { color: textColor }]}>
+            Sonuç bulunamadı
+          </Text>
+          <Text style={[styles.emptySubtitle, { color: subTextColor }]}>
+            Arama teriminizi veya seçili kategorileri değiştirip tekrar deneyin.
           </Text>
         </View>
       );
@@ -148,20 +181,6 @@ function AnimeDashboardContent() {
           <Pressable style={styles.retryBtn} onPress={refresh}>
             <Text style={styles.retryBtnText}>Tekrar Dene</Text>
           </Pressable>
-        </View>
-      );
-    }
-
-    if (isSearching) {
-      return (
-        <View style={styles.centerContainer}>
-          <Text style={styles.emptyEmoji}>🔍</Text>
-          <Text style={[styles.emptyTitle, { color: textColor }]}>
-            Sonuç Bulunamadı
-          </Text>
-          <Text style={[styles.emptySubtitle, { color: subTextColor }]}>
-            "{searchQuery}" için Tenrai API'de eşleşen anime bulunamadı. Başka bir kelime deneyin.
-          </Text>
         </View>
       );
     }
@@ -227,13 +246,16 @@ function AnimeDashboardContent() {
   );
 
   const renderFooter = useCallback(() => {
-    if (currentTab !== 'home' || !isLoadingMoreCatalog) return null;
+    const loadingMore =
+      (currentTab === 'home' && isLoadingMoreCatalog) ||
+      (currentTab === 'search' && isLoadingMoreSearch);
+    if (!loadingMore) return null;
     return (
       <View style={styles.footerLoader}>
-        <ActivityIndicator size="small" color="#3B82F6" />
+        <ActivityIndicator size="small" color="#FFBE1A" />
       </View>
     );
-  }, [currentTab, isLoadingMoreCatalog]);
+  }, [currentTab, isLoadingMoreCatalog, isLoadingMoreSearch]);
 
   return (
     <View style={[styles.rootContainer, { backgroundColor: bgColor }]}>
@@ -283,16 +305,22 @@ function AnimeDashboardContent() {
             windowSize={7}
             removeClippedSubviews
             onEndReached={
-              currentTab === 'home' && hasMoreCatalog ? loadMoreCatalog : undefined
+              currentTab === 'home' && hasMoreCatalog
+                ? loadMoreCatalog
+                : currentTab === 'search' && hasSubmittedSearch && searchHasNextPage
+                  ? loadMoreSearch
+                  : undefined
             }
             onEndReachedThreshold={0.4}
             refreshControl={
-              <RefreshControl
-                refreshing={isLoadingCatalog || isSearchingApi}
-                onRefresh={refresh}
-                tintColor="#3B82F6"
-                colors={['#3B82F6']}
-              />
+              currentTab === 'search' ? undefined : (
+                <RefreshControl
+                  refreshing={isLoadingCatalog}
+                  onRefresh={refresh}
+                  tintColor="#FFBE1A"
+                  colors={['#FFBE1A']}
+                />
+              )
             }
             renderItem={renderListItem}
           />

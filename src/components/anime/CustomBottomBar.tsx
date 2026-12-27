@@ -18,7 +18,7 @@ import {
 export type NavTabId = 'home' | 'search' | 'favorites' | 'profile';
 
 /** Modular feature flag: set to `true` to re-enable the Search tab in the bottom bar. */
-export const ENABLE_SEARCH_TAB = false;
+export const ENABLE_SEARCH_TAB = true;
 
 export const BOTTOM_BAR_HEIGHT = 52;
 

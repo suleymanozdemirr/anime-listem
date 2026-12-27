@@ -274,11 +274,55 @@ export const tenraiApi = {
     if (!query.trim()) return [];
     const encoded = encodeURIComponent(query.trim());
     const response = await fetchFromApi<TenraiAnimeResponse>(
-      `/anime?q=${encoded}&page=${page}&limit=25`
+      `/anime?q=${encoded}&page=${page}&limit=24&sfw=true&order_by=score&sort=desc`
     );
     return (response.data || [])
       .filter((item) => item && item.mal_id != null)
       .map((item) => mapTenraiToAnimeItem(item, 'plan_to_watch'));
+  },
+
+  /**
+   * Searches anime by optional query (>= 3 chars) and/or MAL genre IDs with pagination.
+   */
+  async searchAnimeWithFilters(params: {
+    query?: string;
+    genreIds?: number[];
+    page?: number;
+  }): Promise<{ items: AnimeItem[]; hasNextPage: boolean }> {
+    const trimmed = (params.query ?? '').trim();
+    const genreIds = params.genreIds ?? [];
+    const page = params.page ?? 1;
+
+    if (trimmed.length < 3 && genreIds.length === 0) {
+      return { items: [], hasNextPage: false };
+    }
+
+    const qsParts: string[] = [
+      `page=${page}`,
+      'limit=24',
+      'sfw=true',
+      'order_by=score',
+      'sort=desc',
+    ];
+    if (trimmed.length >= 3) {
+      qsParts.push(`q=${encodeURIComponent(trimmed)}`);
+    }
+    if (genreIds.length > 0) {
+      qsParts.push(`genres=${genreIds.join(',')}`);
+    }
+
+    const response = await fetchFromApi<TenraiAnimeResponse>(
+      `/anime?${qsParts.join('&')}`
+    );
+
+    const items = (response.data || [])
+      .filter((item) => item && item.mal_id != null)
+      .map((item) => mapTenraiToAnimeItem(item, 'plan_to_watch'));
+
+    return {
+      items,
+      hasNextPage: Boolean(response.pagination?.has_next_page),
+    };
   },
 
   /**

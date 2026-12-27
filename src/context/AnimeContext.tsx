@@ -95,7 +95,12 @@ interface AnimeContextType {
 
   // Search & Loading state
   searchQuery: string;
+  searchGenreIds: number[];
+  hasSubmittedSearch: boolean;
   isSearchingApi: boolean;
+  isLoadingMoreSearch: boolean;
+  searchHasNextPage: boolean;
+  searchError: string | null;
   isLoadingCatalog: boolean;
   isLoadingMoreCatalog: boolean;
   hasMoreCatalog: boolean;
@@ -120,6 +125,9 @@ interface AnimeContextType {
   setStatusFilter: (status: AnimeStatus) => void;
   setSortOption: (sort: SortOption) => void;
   setSearchQuery: (query: string) => void;
+  toggleSearchGenre: (genreId: number) => void;
+  executeSearch: () => Promise<void>;
+  loadMoreSearch: () => Promise<void>;
   clearSearch: () => void;
   toggleGenre: (genre: string) => void;
   clearGenres: () => void;
@@ -192,8 +200,15 @@ export const AnimeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   // Live Tenrai API Search
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [searchGenreIds, setSearchGenreIds] = useState<number[]>([]);
+  const [hasSubmittedSearch, setHasSubmittedSearch] = useState<boolean>(false);
   const [searchResults, setSearchResults] = useState<AnimeItem[]>([]);
   const [isSearchingApi, setIsSearchingApi] = useState<boolean>(false);
+  const [isLoadingMoreSearch, setIsLoadingMoreSearch] = useState<boolean>(false);
+  const [searchPage, setSearchPage] = useState<number>(1);
+  const [searchHasNextPage, setSearchHasNextPage] = useState<boolean>(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const searchReqSeqRef = useRef<number>(0);
 
   // Filters & Display
   const [statusFilter, setStatusFilter] = useState<AnimeStatus>('all');
@@ -392,41 +407,127 @@ export const AnimeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   }, [myList, isAuthenticated, guestStorageLoaded]);
 
-  // Tenrai API Live Search with debouncing
-  useEffect(() => {
-    if (!searchQuery.trim()) {
-      setSearchResults([]);
-      setIsSearchingApi(false);
-      return;
-    }
+  const runFilteredSearch = useCallback(
+    async (queryText: string, genreIds: number[], page = 1, append = false) => {
+      const trimmed = queryText.trim();
+      if (trimmed.length < 3 && genreIds.length === 0) {
+        return;
+      }
 
-    setIsSearchingApi(true);
-    const timer = setTimeout(async () => {
+      const reqId = ++searchReqSeqRef.current;
+      if (append) {
+        setIsLoadingMoreSearch(true);
+      } else {
+        setHasSubmittedSearch(true);
+        setIsSearchingApi(true);
+        setSearchError(null);
+      }
+
       try {
-        const results = await tenraiApi.searchAnime(searchQuery);
-        // Merge fresh Jikan catalog data with existing user tracking fields safely
-        const enrichedResults = results.map((item) => {
+        const { items, hasNextPage } = await tenraiApi.searchAnimeWithFilters({
+          query: trimmed,
+          genreIds,
+          page,
+        });
+
+        // Ignore stale responses if a newer search or clearSearch ran
+        if (searchReqSeqRef.current !== reqId) return;
+
+        const enriched = items.map((item) => {
           const existing = myListRef.current.find((m) => m.id === item.id);
           return existing ? mergeCatalogWithUserTracking(item, existing) : item;
         });
-        setSearchResults(enrichedResults);
-      } catch (err) {
-        console.error('[AnimeContext] Tenrai search error:', err);
+
+        if (append) {
+          setSearchResults((prev) => {
+            const seen = new Set(prev.map((x) => x.id));
+            return [...prev, ...enriched.filter((x) => !seen.has(x.id))];
+          });
+        } else {
+          setSearchResults(enriched);
+        }
+        setSearchPage(page);
+        setSearchHasNextPage(hasNextPage);
+        setSearchError(null);
+      } catch (err: unknown) {
+        if (searchReqSeqRef.current !== reqId) return;
+        setSearchError(
+          err instanceof Error
+            ? err.message
+            : 'Arama sırasında bir bağlantı hatası oluştu.'
+        );
       } finally {
+        if (searchReqSeqRef.current === reqId) {
+          setIsSearchingApi(false);
+          setIsLoadingMoreSearch(false);
+        }
+      }
+    },
+    []
+  );
+
+  // 500ms debounced auto-search when user types >= 3 chars (combined with selected categories)
+  useEffect(() => {
+    const trimmed = searchQuery.trim();
+    if (trimmed.length < 3) {
+      if (trimmed.length === 0 && searchGenreIds.length === 0) {
+        searchReqSeqRef.current += 1;
+        setHasSubmittedSearch(false);
+        setSearchResults([]);
+        setSearchHasNextPage(false);
+        setSearchError(null);
         setIsSearchingApi(false);
       }
-    }, 400);
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      runFilteredSearch(trimmed, searchGenreIds, 1, false);
+    }, 500);
 
     return () => clearTimeout(timer);
-  }, [searchQuery]);
+  }, [searchQuery, searchGenreIds, runFilteredSearch]);
+
+  const toggleSearchGenre = useCallback((genreId: number) => {
+    setSearchGenreIds((prev) =>
+      prev.includes(genreId)
+        ? prev.filter((id) => id !== genreId)
+        : [...prev, genreId]
+    );
+  }, []);
+
+  const executeSearch = useCallback(async () => {
+    await runFilteredSearch(searchQuery, searchGenreIds, 1, false);
+  }, [runFilteredSearch, searchQuery, searchGenreIds]);
+
+  const loadMoreSearch = useCallback(async () => {
+    if (isSearchingApi || isLoadingMoreSearch || !searchHasNextPage) return;
+    await runFilteredSearch(searchQuery, searchGenreIds, searchPage + 1, true);
+  }, [
+    isSearchingApi,
+    isLoadingMoreSearch,
+    searchHasNextPage,
+    runFilteredSearch,
+    searchQuery,
+    searchGenreIds,
+    searchPage,
+  ]);
 
   const toggleTheme = useCallback(() => {
     setIsDarkMode((prev) => !prev);
   }, []);
 
   const clearSearch = useCallback(() => {
+    searchReqSeqRef.current += 1;
     setSearchQuery('');
+    setSearchGenreIds([]);
+    setHasSubmittedSearch(false);
     setSearchResults([]);
+    setSearchPage(1);
+    setSearchHasNextPage(false);
+    setSearchError(null);
+    setIsSearchingApi(false);
+    setIsLoadingMoreSearch(false);
   }, []);
 
   const toggleGenre = useCallback((genre: string) => {
@@ -979,7 +1080,12 @@ export const AnimeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     filteredCatalog,
     searchResults,
     searchQuery,
+    searchGenreIds,
+    hasSubmittedSearch,
     isSearchingApi,
+    isLoadingMoreSearch,
+    searchHasNextPage,
+    searchError,
     isLoadingCatalog,
     isLoadingMoreCatalog,
     hasMoreCatalog,
@@ -998,6 +1104,9 @@ export const AnimeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setStatusFilter,
     setSortOption,
     setSearchQuery,
+    toggleSearchGenre,
+    executeSearch,
+    loadMoreSearch,
     clearSearch,
     toggleGenre,
     clearGenres,
