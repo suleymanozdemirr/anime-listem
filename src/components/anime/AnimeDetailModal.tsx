@@ -1,26 +1,26 @@
-import React, { useState, useEffect } from 'react';
 import {
-  Modal,
-  View,
-  Text,
-  TextInput,
-  StyleSheet,
-  Pressable,
-  ScrollView,
-  KeyboardAvoidingView,
-  Platform,
-} from 'react-native';
-import { Image } from 'expo-image';
-import { AnimeItem, computeEpisodeProgress } from '@/types/anime';
-import { useAnime } from '@/context/AnimeContext';
-import {
+  CheckIcon,
   CloseIcon,
-  StarIcon,
   HeartIcon,
   PlusIcon,
+  StarIcon,
   TrashIcon,
-  CheckIcon,
 } from '@/components/icons/AppIcons';
+import { useAnime } from '@/context/AnimeContext';
+import { AnimeItem, computeEpisodeProgress } from '@/types/anime';
+import { Image } from 'expo-image';
+import React, { useEffect, useState } from 'react';
+import {
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 
 interface AnimeDetailModalProps {
   anime: AnimeItem | null;
@@ -133,12 +133,12 @@ export const AnimeDetailModal: React.FC<AnimeDetailModalProps> = ({
     try {
       const result = inList
         ? await updateAnime(anime.id, {
-            watchedEpisodes: nextWatched,
-            status: nextStatus,
-          })
+          watchedEpisodes: nextWatched,
+          status: nextStatus,
+        })
         : await addToList(anime, nextStatus, nextWatched, myScore, {
-            currentSeason: Math.max(1, anime.currentSeason ?? 1),
-          });
+          currentSeason: Math.max(1, anime.currentSeason ?? 1),
+        });
 
       if (!result.ok) {
         setEpisodeSaveError(
@@ -265,11 +265,11 @@ export const AnimeDetailModal: React.FC<AnimeDetailModalProps> = ({
                 transition={300}
               />
               <View style={styles.headerInfo}>
-                <Text style={[styles.title, { color: textColor }]}>
+                <Text style={[styles.title, { color: textColor }]} numberOfLines={2}>
                   {anime.title}
                 </Text>
                 {anime.japaneseTitle && (
-                  <Text style={[styles.jpTitle, { color: subColor }]}>
+                  <Text style={[styles.jpTitle, { color: subColor }]} numberOfLines={1}>
                     {anime.japaneseTitle}
                   </Text>
                 )}
@@ -282,20 +282,29 @@ export const AnimeDetailModal: React.FC<AnimeDetailModalProps> = ({
                     • MAL Puanı
                   </Text>
                 </View>
-                <Text style={[styles.metaDetail, { color: subColor }]}>
-                  {anime.studio} • {anime.year} • {anime.format}
+                <Text style={[styles.metaDetail, { color: subColor }]} numberOfLines={1}>
+                  {anime.studio} • {anime.year > 0 ? anime.year : '—'} • {anime.format}
                 </Text>
+                {anime.genres.length > 0 && (
+                  <Text style={[styles.genresInline, { color: subColor }]} numberOfLines={1}>
+                    {anime.genres.join(' · ')}
+                  </Text>
+                )}
 
-                {/* List Status Badge */}
+                {/* Single List Status Badge */}
                 <View style={styles.listStatusBadgeContainer}>
                   {inList ? (
-                    <View style={styles.inListBadge}>
+                    <View style={[styles.statusBadge, { backgroundColor: elementBg }]}>
                       <CheckIcon size={12} color="#10B981" />
-                      <Text style={styles.inListBadgeText}>Listende Ekli</Text>
+                      <Text style={[styles.statusBadgeText, { color: textColor }]}>
+                        Listende Ekli
+                      </Text>
                     </View>
                   ) : (
-                    <View style={styles.notInListBadge}>
-                      <Text style={styles.notInListBadgeText}>Henüz Listede Değil</Text>
+                    <View style={[styles.statusBadge, { backgroundColor: elementBg }]}>
+                      <Text style={[styles.statusBadgeText, { color: subColor }]}>
+                        Henüz Listede Değil
+                      </Text>
                     </View>
                   )}
                 </View>
@@ -304,37 +313,32 @@ export const AnimeDetailModal: React.FC<AnimeDetailModalProps> = ({
 
             {/* Success Feedback Banner */}
             {saveSuccessMsg && (
-              <View style={styles.successBanner}>
+              <View style={[styles.successBanner, { backgroundColor: elementBg }]}>
                 <CheckIcon size={14} color="#10B981" />
                 <Text style={styles.successBannerText}>{saveSuccessMsg}</Text>
               </View>
             )}
 
-            {/* Status Selection / Add to List Buttons */}
-            <View
-              style={[
-                styles.sectionCard,
-                { backgroundColor: elementBg, borderColor: borderCol },
-              ]}>
-              <View style={styles.sectionTitleRow}>
-                <Text style={[styles.sectionTitle, { color: textColor }]}>
-                  {inList ? 'İzleme Durumu' : 'Durum Seç ve Listene Kaydet'}
-                </Text>
-                <Text style={[styles.sectionSubtitle, { color: '#F59E0B' }]}>
-                  {inList ? 'Listede' : 'Birine basınca eklenir'}
-                </Text>
-              </View>
-              <View style={styles.statusChipsContainer}>
+            <View style={[styles.divider, { backgroundColor: borderCol }]} />
+
+            {/* Status Selection — Wrapped Compact Chips */}
+            <View style={styles.sectionBlock}>
+              <Text style={[styles.sectionTitle, { color: textColor }]}>
+                {inList ? 'İzleme Durumu' : 'Durum Seç ve Listene Kaydet'}
+              </Text>
+              <View style={styles.statusWrapRow}>
                 {STATUS_OPTIONS.map((opt) => {
                   const isSelected = status === opt.id;
                   return (
                     <Pressable
                       key={opt.id}
-                      style={[
+                      hitSlop={6}
+                      style={({ pressed }) => [
                         styles.statusChip,
                         isSelected
                           ? styles.statusChipSelected
-                          : [styles.statusChipNormal, { backgroundColor: bgModal, borderColor: borderCol }],
+                          : { backgroundColor: elementBg },
+                        pressed && styles.pressed,
                       ]}
                       onPress={() => handleStatusChange(opt.id)}>
                       <Text
@@ -362,44 +366,43 @@ export const AnimeDetailModal: React.FC<AnimeDetailModalProps> = ({
               )}
             </View>
 
+            <View style={[styles.divider, { backgroundColor: borderCol }]} />
+
             {/* Episode Tracker Section */}
-            <View
-              style={[
-                styles.sectionCard,
-                { backgroundColor: elementBg, borderColor: borderCol },
-              ]}>
+            <View style={styles.sectionBlock}>
               <View style={styles.sectionTitleRow}>
                 <Text style={[styles.sectionTitle, { color: textColor }]}>Bölüm Takibi</Text>
                 {anime.episodes > 0 && (
-                  <Text style={[styles.sectionSubtitle, { color: '#F59E0B' }]}>
-                    %{progressPercent} Tamamlandı
+                  <Text style={[styles.sectionSubtitle, { color: subColor }]}>
+                    %{progressPercent}
                   </Text>
                 )}
               </View>
 
-              {/* Progress Bar (reflects saved watched count only when total is known) */}
+              {/* Thin Progress Bar (reflects saved watched count only when total is known) */}
               {anime.episodes > 0 && (
-                <View style={styles.progressTrack}>
+                <View style={[styles.progressTrack, { backgroundColor: elementBg }]}>
                   <View
                     style={[
                       styles.progressBar,
                       {
                         width: `${progressPercent}%`,
-                        backgroundColor: status === 'completed' ? '#10B981' : '#F59E0B',
+                        backgroundColor: status === 'completed' ? '#10B981' : '#FFBE1A',
                       },
                     ]}
                   />
                 </View>
               )}
 
-              {/* Single Row: [-] [input] / total [+] */}
+              {/* Single Row: ( − )  [input] / total  ( + ) */}
               <View style={styles.episodeStepperRow}>
                 <Pressable
+                  hitSlop={6}
                   style={({ pressed }) => [
                     styles.stepperCircleBtn,
-                    { backgroundColor: bgModal, borderColor: borderCol },
+                    { backgroundColor: elementBg },
                     (isSavingEpisode || (isNumericDraft ? parsedDraft <= 0 : watched <= 0)) &&
-                      styles.quickDeltaDisabled,
+                    styles.quickDeltaDisabled,
                     pressed && styles.pressed,
                   ]}
                   onPress={() => handleDraftDelta(-1)}
@@ -424,8 +427,8 @@ export const AnimeDetailModal: React.FC<AnimeDetailModalProps> = ({
                       styles.episodeInput,
                       {
                         color: textColor,
-                        backgroundColor: bgModal,
-                        borderColor: exceedsTotal ? '#EF4444' : borderCol,
+                        backgroundColor: elementBg,
+                        borderColor: exceedsTotal ? '#EF4444' : 'transparent',
                       },
                     ]}
                     accessibilityLabel="İzlenen bölüm sayısı"
@@ -439,10 +442,10 @@ export const AnimeDetailModal: React.FC<AnimeDetailModalProps> = ({
                 <Pressable
                   style={({ pressed }) => [
                     styles.stepperCircleBtn,
-                    { backgroundColor: bgModal, borderColor: borderCol },
+                    { backgroundColor: elementBg },
                     (isSavingEpisode ||
                       (anime.episodes > 0 && isNumericDraft && parsedDraft >= anime.episodes)) &&
-                      styles.quickDeltaDisabled,
+                    styles.quickDeltaDisabled,
                     pressed && styles.pressed,
                   ]}
                   onPress={() => handleDraftDelta(1)}
@@ -466,110 +469,81 @@ export const AnimeDetailModal: React.FC<AnimeDetailModalProps> = ({
                 <Text style={styles.episodeErrorText}>{episodeSaveError}</Text>
               )}
 
-              <Pressable
-                style={({ pressed }) => [
-                  styles.saveEpisodeBtn,
-                  episodeSavedNotice && styles.saveEpisodeBtnSaved,
-                  (!hasEpisodeChanged || isSavingEpisode) &&
-                    !episodeSavedNotice &&
-                    styles.saveEpisodeBtnDisabled,
-                  pressed && hasEpisodeChanged && !isSavingEpisode && styles.pressed,
-                ]}
-                onPress={handleSaveEpisode}
-                disabled={!hasEpisodeChanged || isSavingEpisode}>
-                <Text
-                  style={[
-                    styles.saveEpisodeBtnText,
-                    episodeSavedNotice && styles.saveEpisodeBtnSavedText,
-                  ]}>
-                  {isSavingEpisode
-                    ? 'Kaydediliyor...'
-                    : episodeSavedNotice
-                      ? 'Kaydedildi ✓'
-                      : 'Kaydet'}
-                </Text>
-              </Pressable>
+              {(hasEpisodeChanged || isSavingEpisode || episodeSavedNotice) && (
+                <Pressable
+                  style={({ pressed }) => [
+                    styles.saveEpisodeBtn,
+                    episodeSavedNotice && styles.saveEpisodeBtnSaved,
+                    pressed && hasEpisodeChanged && !isSavingEpisode && styles.pressed,
+                  ]}
+                  onPress={handleSaveEpisode}
+                  disabled={!hasEpisodeChanged || isSavingEpisode}>
+                  <Text
+                    style={[
+                      styles.saveEpisodeBtnText,
+                      episodeSavedNotice && styles.saveEpisodeBtnSavedText,
+                    ]}>
+                    {isSavingEpisode
+                      ? 'Kaydediliyor...'
+                      : episodeSavedNotice
+                        ? 'Kaydedildi ✓'
+                        : 'Kaydet'}
+                  </Text>
+                </Pressable>
+              )}
             </View>
 
-            {/* My Score Rating (1 - 10) */}
-            <View
-              style={[
-                styles.sectionCard,
-                { backgroundColor: elementBg, borderColor: borderCol },
-              ]}>
+            <View style={[styles.divider, { backgroundColor: borderCol }]} />
+
+            {/* My Score Rating (1 - 10 single non-scrolling row) */}
+            <View style={styles.sectionBlock}>
               <View style={styles.sectionTitleRow}>
                 <Text style={[styles.sectionTitle, { color: textColor }]}>Senin Puanın</Text>
-                <Text style={[styles.sectionSubtitle, { color: '#F59E0B' }]}>
-                  {myScore > 0 ? `${myScore} / 10 ★` : 'Puanlanmadı'}
+                <Text style={[styles.sectionSubtitle, { color: subColor }]}>
+                  {myScore > 0 ? `${myScore}/10` : 'Puanlanmadı'}
                 </Text>
               </View>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.ratingRow}>
-                {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((star) => (
-                  <Pressable
-                    key={star}
-                    style={[
-                      styles.ratingStarBtn,
-                      myScore >= star
-                        ? styles.ratingStarBtnActive
-                        : [styles.ratingStarBtnInactive, { backgroundColor: bgModal }],
-                    ]}
-                    onPress={() => handleScoreChange(star)}>
-                    <Text
-                      style={[
-                        styles.ratingStarText,
-                        myScore >= star ? styles.ratingStarTextActive : { color: subColor },
-                      ]}>
-                      {star}★
-                    </Text>
-                  </Pressable>
-                ))}
-              </ScrollView>
-            </View>
-
-            {/* Genres */}
-            <View
-              style={[
-                styles.sectionCard,
-                { backgroundColor: elementBg, borderColor: borderCol },
-              ]}>
-              <Text style={[styles.sectionTitle, { color: textColor, marginBottom: 8 }]}>Türler</Text>
-              <View style={styles.genreTags}>
-                {anime.genres.map((g) => (
-                  <View
-                    key={g}
-                    style={[
-                      styles.genreTag,
-                      { backgroundColor: bgModal, borderColor: borderCol },
-                    ]}>
-                    <Text style={[styles.genreTagText, { color: subColor }]}>{g}</Text>
-                  </View>
-                ))}
+              <View style={styles.ratingRow}>
+                {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((num) => {
+                  const isSelected = myScore === num;
+                  return (
+                    <Pressable
+                      key={num}
+                      hitSlop={8}
+                      style={({ pressed }) => [
+                        styles.ratingCircleBtn,
+                        isSelected
+                          ? styles.ratingCircleActive
+                          : { backgroundColor: elementBg },
+                        pressed && styles.pressed,
+                      ]}
+                      onPress={() => handleScoreChange(num)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${num} puan ver`}>
+                      <Text
+                        style={[
+                          styles.ratingCircleText,
+                          isSelected ? styles.ratingCircleTextActive : { color: subColor },
+                        ]}>
+                        {num}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
               </View>
             </View>
 
-            {/* Synopsis */}
-            <View
-              style={[
-                styles.sectionCard,
-                { backgroundColor: elementBg, borderColor: borderCol },
-              ]}>
-              <Text style={[styles.sectionTitle, { color: textColor, marginBottom: 6 }]}>Özet</Text>
-              <Text style={[styles.synopsisText, { color: subColor }]}>
-                {anime.synopsis}
-              </Text>
-            </View>
-
-            {/* Delete / Remove button if in list */}
+            {/* Delete / Remove text action if in list */}
             {inList && (
-              <Pressable
-                style={({ pressed }) => [styles.deleteBtn, pressed && styles.pressed]}
-                onPress={handleDelete}>
-                <TrashIcon size={16} color="#EF4444" />
-                <Text style={styles.deleteBtnText}>Listemden Kaldır</Text>
-              </Pressable>
+              <>
+                <View style={[styles.divider, { backgroundColor: borderCol }]} />
+                <Pressable
+                  hitSlop={10}
+                  style={({ pressed }) => [styles.deleteBtn, pressed && styles.pressed]}
+                  onPress={handleDelete}>
+                  <Text style={styles.deleteBtnText}>Listemden Kaldır</Text>
+                </Pressable>
+              </>
             )}
           </ScrollView>
         </View>
@@ -604,25 +578,25 @@ const styles = StyleSheet.create({
     backgroundColor: '#9CA3AF',
   },
   iconBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     justifyContent: 'center',
     alignItems: 'center',
   },
   scrollContent: {
     paddingHorizontal: 16,
-    paddingBottom: 40,
+    paddingBottom: 28,
     gap: 12,
   },
   headerRow: {
     flexDirection: 'row',
-    gap: 14,
+    gap: 12,
   },
   poster: {
-    width: 100,
-    height: 145,
-    borderRadius: 12,
+    width: 82,
+    height: 120,
+    borderRadius: 10,
   },
   headerInfo: {
     flex: 1,
@@ -636,13 +610,13 @@ const styles = StyleSheet.create({
   },
   jpTitle: {
     fontSize: 12,
-    marginBottom: 6,
+    marginBottom: 4,
   },
   scoreRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    marginBottom: 6,
+    marginBottom: 4,
   },
   scoreValue: {
     fontSize: 14,
@@ -654,41 +628,32 @@ const styles = StyleSheet.create({
   metaDetail: {
     fontSize: 12,
     fontWeight: '500',
+    marginBottom: 4,
+  },
+  genresInline: {
+    fontSize: 11.5,
+    fontWeight: '500',
     marginBottom: 8,
   },
   listStatusBadgeContainer: {
     flexDirection: 'row',
   },
-  inListBadge: {
+  statusBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(16, 185, 129, 0.15)',
     paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
+    paddingVertical: 4,
+    borderRadius: 8,
     gap: 4,
   },
-  inListBadgeText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#10B981',
-  },
-  notInListBadge: {
-    backgroundColor: 'rgba(245, 158, 11, 0.15)',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-  },
-  notInListBadgeText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#D97706',
+  statusBadgeText: {
+    fontSize: 11.5,
+    fontWeight: '600',
   },
   successBanner: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(16, 185, 129, 0.15)',
     paddingVertical: 8,
     borderRadius: 10,
     gap: 6,
@@ -698,97 +663,90 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#10B981',
   },
-  sectionCard: {
-    borderRadius: 14,
-    padding: 12,
-    borderWidth: 1,
+  divider: {
+    height: StyleSheet.hairlineWidth,
+  },
+  sectionBlock: {
+    gap: 8,
   },
   sectionTitleRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 8,
   },
   sectionTitle: {
     fontSize: 14,
     fontWeight: '700',
   },
   sectionSubtitle: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '600',
   },
   progressTrack: {
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: 'rgba(0,0,0,0.1)',
+    height: 3,
+    borderRadius: 2,
     overflow: 'hidden',
-    marginBottom: 12,
   },
   progressBar: {
     height: '100%',
-    borderRadius: 3,
+    borderRadius: 2,
   },
   episodeStepperRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginVertical: 8,
+    marginVertical: 2,
   },
   stepperCircleBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: 12,
-    borderWidth: 1,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
   },
   stepperCircleText: {
-    fontSize: 20,
-    fontWeight: '700',
+    fontSize: 18,
+    fontWeight: '600',
   },
   episodeCenterGroup: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
   },
   episodeInput: {
-    minWidth: 68,
-    height: 44,
-    borderRadius: 12,
+    minWidth: 52,
+    height: 34,
+    borderRadius: 8,
     borderWidth: 1,
-    fontSize: 22,
+    fontSize: 20,
     fontWeight: '800',
     textAlign: 'center',
-    paddingHorizontal: 10,
+    paddingHorizontal: 8,
+    paddingVertical: 0,
   },
   episodeSlash: {
-    fontSize: 20,
-    fontWeight: '600',
+    fontSize: 16,
+    fontWeight: '500',
   },
   totalCountLarge: {
-    fontSize: 20,
+    fontSize: 16,
     fontWeight: '700',
   },
   quickDeltaDisabled: {
-    opacity: 0.4,
+    opacity: 0.35,
   },
   episodeErrorText: {
     color: '#F87171',
     fontSize: 12.5,
     fontWeight: '600',
     textAlign: 'center',
-    marginTop: 4,
   },
   saveEpisodeBtn: {
-    marginTop: 10,
-    height: 42,
-    borderRadius: 11,
+    height: 44,
+    borderRadius: 12,
     backgroundColor: '#FFBE1A',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  saveEpisodeBtnDisabled: {
-    opacity: 0.45,
   },
   saveEpisodeBtnSaved: {
     backgroundColor: '#10B981',
@@ -801,22 +759,20 @@ const styles = StyleSheet.create({
   saveEpisodeBtnSavedText: {
     color: '#FFFFFF',
   },
-  statusChipsContainer: {
+  statusWrapRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
-    marginBottom: 8,
   },
   statusChip: {
+    height: 32,
     paddingHorizontal: 12,
-    paddingVertical: 6,
     borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   statusChipSelected: {
     backgroundColor: '#FFBE1A',
-  },
-  statusChipNormal: {
-    borderWidth: 1,
   },
   statusChipText: {
     fontSize: 12,
@@ -832,9 +788,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: '#FFBE1A',
     borderRadius: 12,
-    paddingVertical: 10,
-    marginTop: 6,
-    gap: 6,
+    minHeight: 44,
+    gap: 8,
   },
   primaryAddBtnText: {
     fontSize: 14,
@@ -842,60 +797,36 @@ const styles = StyleSheet.create({
     color: '#18181B',
   },
   ratingRow: {
-    gap: 6,
-    paddingVertical: 4,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
-  ratingStarBtn: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 12,
+  ratingCircleBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  ratingStarBtnActive: {
+  ratingCircleActive: {
     backgroundColor: '#FFBE1A',
   },
-  ratingStarBtnInactive: {
-    borderWidth: 1,
-    borderColor: 'transparent',
-  },
-  ratingStarText: {
+  ratingCircleText: {
     fontSize: 12,
     fontWeight: '700',
   },
-  ratingStarTextActive: {
+  ratingCircleTextActive: {
     color: '#18181B',
-  },
-  genreTags: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  genreTag: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 8,
-    borderWidth: 1,
-  },
-  genreTagText: {
-    fontSize: 11,
-    fontWeight: '500',
-  },
-  synopsisText: {
-    fontSize: 13,
-    lineHeight: 18,
+    fontWeight: '800',
   },
   deleteBtn: {
-    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 12,
-    borderRadius: 12,
-    backgroundColor: 'rgba(239, 68, 68, 0.1)',
-    gap: 6,
-    marginTop: 6,
+    paddingVertical: 6,
   },
   deleteBtnText: {
     color: '#EF4444',
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '600',
   },
   pressed: {
