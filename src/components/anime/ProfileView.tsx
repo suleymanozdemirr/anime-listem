@@ -196,7 +196,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onBack }) => {
         </View>
 
         <View style={[styles.statBox, { backgroundColor: cardBg, borderColor: borderCol }]}>
-          <Text style={[styles.statValue, { color: '#EC4899' }]}>{stats.meanScore}</Text>
+          <Text style={[styles.statValue, { color: '#EC4899' }]}>
+            {stats.meanScore > 0 ? stats.meanScore : '-'}
+          </Text>
           <Text style={[styles.statLabel, { color: subColor }]}>Ortalama Puan</Text>
         </View>
       </View>

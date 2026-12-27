@@ -148,7 +148,7 @@ const AnimeCardComponent: React.FC<AnimeCardProps> = ({ anime, onPress }) => {
 
         <View style={styles.metaRow}>
           <Text style={[styles.metaText, { color: metaColor }]} numberOfLines={1}>
-            {epText} eps • {displayItem.format}
+            {epText} bölüm • {displayItem.format}
           </Text>
 
           {inList && !isCompleted && displayItem.status === 'watching' && (

@@ -463,7 +463,9 @@ export const AnimeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const validStatus: AnimeItem['status'] =
         status === 'all' || status === 'favorites' ? 'watching' : status;
       const targetEpisodes =
-        validStatus === 'completed' ? anime.episodes : Math.max(0, watchedEpisodes);
+        validStatus === 'completed' && anime.episodes > 0
+          ? anime.episodes
+          : Math.max(0, watchedEpisodes);
 
       const previousItem = myListRef.current.find((item) => item.id === anime.id);
       const itemToSave: AnimeItem = {
@@ -644,7 +646,9 @@ export const AnimeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
       const newWatched = Math.max(0, previousItem.watchedEpisodes - 1);
       const nextStatus: AnimeItem['status'] =
-        previousItem.status === 'completed' && newWatched < previousItem.episodes
+        previousItem.status === 'completed' &&
+        previousItem.episodes > 0 &&
+        newWatched < previousItem.episodes
           ? 'watching'
           : previousItem.status;
 
@@ -840,10 +844,8 @@ export const AnimeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       seenIds.add(a.id);
 
       totalWatched += Math.max(0, a.watchedEpisodes || 0);
-      const effectiveScore =
-        a.myScore && a.myScore > 0 ? a.myScore : a.score > 0 ? a.score : 0;
-      if (effectiveScore > 0 && effectiveScore <= 10) {
-        scoreSum += effectiveScore;
+      if (a.myScore && a.myScore > 0 && a.myScore <= 10) {
+        scoreSum += a.myScore;
         scoreCount += 1;
       }
     });

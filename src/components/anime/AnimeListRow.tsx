@@ -19,11 +19,11 @@ const STATUS_META: Record<
   AnimeItem['status'],
   { label: string; barColor: string }
 > = {
-  watching: { label: 'Watching', barColor: '#22C55E' },
-  completed: { label: 'Completed', barColor: '#3B82F6' },
-  on_hold: { label: 'On Hold', barColor: '#F59E0B' },
-  dropped: { label: 'Dropped', barColor: '#EF4444' },
-  plan_to_watch: { label: 'Plan to Watch', barColor: '#71717A' },
+  watching: { label: 'İzleniyor', barColor: '#22C55E' },
+  completed: { label: 'Tamamlandı', barColor: '#3B82F6' },
+  on_hold: { label: 'Beklemede', barColor: '#F59E0B' },
+  dropped: { label: 'Bırakıldı', barColor: '#EF4444' },
+  plan_to_watch: { label: 'İzlenecek', barColor: '#71717A' },
 };
 
 const AnimeListRowComponent: React.FC<AnimeListRowProps> = ({ anime, onPress }) => {
@@ -54,7 +54,7 @@ const AnimeListRowComponent: React.FC<AnimeListRowProps> = ({ anime, onPress }) 
   const yearPart = item.year > 0 ? ` · ${item.year}` : '';
   const seasonPart = item.season ? ` ${item.season}` : '';
   const metaLeft = `${item.format}${yearPart}${seasonPart}`;
-  const statusRight = item.airing ? 'Airing' : statusInfo.label;
+  const statusRight = item.airing ? 'Yayında' : statusInfo.label;
 
   const rowBg = isDarkMode ? '#121316' : '#FFFFFF';
   const dividerCol = isDarkMode ? '#22242A' : '#ECEEF2';
@@ -156,7 +156,7 @@ const AnimeListRowComponent: React.FC<AnimeListRowProps> = ({ anime, onPress }) 
 
           <Text style={[styles.episodeText, { color: titleColor }]}>
             <Text style={styles.episodeWatched}>{item.watchedEpisodes}</Text>
-            <Text style={{ color: subColor }}> / {totalEpText} ep</Text>
+            <Text style={{ color: subColor }}> / {totalEpText} bölüm</Text>
           </Text>
         </View>
       </View>

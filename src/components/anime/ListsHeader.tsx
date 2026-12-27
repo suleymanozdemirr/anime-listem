@@ -31,23 +31,23 @@ const SORT_LABELS: Record<SortOption, string> = {
 };
 
 const STATUS_OPTIONS: { id: AnimeStatus; label: string }[] = [
-  { id: 'all', label: 'All' },
-  { id: 'watching', label: 'Watching' },
-  { id: 'completed', label: 'Completed' },
-  { id: 'on_hold', label: 'On Hold' },
-  { id: 'dropped', label: 'Dropped' },
-  { id: 'plan_to_watch', label: 'Plan to Watch' },
-  { id: 'favorites', label: 'Favorites' },
+  { id: 'all', label: 'Tümü' },
+  { id: 'watching', label: 'İzleniyor' },
+  { id: 'completed', label: 'Tamamlandı' },
+  { id: 'on_hold', label: 'Beklemede' },
+  { id: 'dropped', label: 'Bırakıldı' },
+  { id: 'plan_to_watch', label: 'İzlenecek' },
+  { id: 'favorites', label: 'Favoriler' },
 ];
 
 const STATUS_LABELS: Record<AnimeStatus, string> = {
-  all: 'All',
-  watching: 'Watching',
-  completed: 'Completed',
-  on_hold: 'On Hold',
-  dropped: 'Dropped',
-  plan_to_watch: 'Plan to Watch',
-  favorites: 'Favorites',
+  all: 'Tümü',
+  watching: 'İzleniyor',
+  completed: 'Tamamlandı',
+  on_hold: 'Beklemede',
+  dropped: 'Bırakıldı',
+  plan_to_watch: 'İzlenecek',
+  favorites: 'Favoriler',
 };
 
 /** Display-only Turkish mapping; untranslatable or unknown genres remain in English. */
@@ -151,7 +151,7 @@ export const ListsHeader: React.FC<ListsHeaderProps> = ({
           <View style={styles.entriesCenter}>
             <StatsBarIcon size={15} color={accentBlue} />
             <Text style={[styles.entriesText, { color: accentBlue }]}>
-              {displayCount} {displayCount === 1 ? 'Entry' : 'Entries'}
+              {displayCount} Kayıt
             </Text>
           </View>
 

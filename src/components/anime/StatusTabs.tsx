@@ -9,13 +9,13 @@ interface TabItem {
 }
 
 const TABS: TabItem[] = [
-  { id: 'all', label: 'All' },
-  { id: 'watching', label: 'Watching' },
-  { id: 'completed', label: 'Completed' },
-  { id: 'on_hold', label: 'On Hold' },
-  { id: 'dropped', label: 'Dropped' },
-  { id: 'plan_to_watch', label: 'Plan to Watch' },
-  { id: 'favorites', label: 'Favorites' },
+  { id: 'all', label: 'Tümü' },
+  { id: 'watching', label: 'İzleniyor' },
+  { id: 'completed', label: 'Tamamlandı' },
+  { id: 'on_hold', label: 'Beklemede' },
+  { id: 'dropped', label: 'Bırakıldı' },
+  { id: 'plan_to_watch', label: 'İzlenecek' },
+  { id: 'favorites', label: 'Favoriler' },
 ];
 
 export const StatusTabs: React.FC = () => {

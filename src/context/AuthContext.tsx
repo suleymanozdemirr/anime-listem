@@ -262,7 +262,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         });
 
         if (error) {
-          console.warn('[AuthContext] signUp error:', {
+          console.warn('[AuthContext] signIn error:', {
             status: error.status,
             code: error.code,
             message: error.message,
@@ -303,7 +303,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       try {
         const { error } = await supabase.auth.resetPasswordForEmail(email.trim());
         if (error) {
-          console.warn('[AuthContext] signUp error:', {
+          console.warn('[AuthContext] resetPassword error:', {
             status: error.status,
             code: error.code,
             message: error.message,

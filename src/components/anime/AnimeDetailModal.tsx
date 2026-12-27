@@ -84,9 +84,10 @@ export const AnimeDetailModal: React.FC<AnimeDetailModalProps> = ({
 
   // Handle Stepper
   const handleIncrement = () => {
-    const next = Math.min(anime.episodes, watched + 1);
+    const hasTotal = anime.episodes > 0;
+    const next = hasTotal ? Math.min(anime.episodes, watched + 1) : watched + 1;
     setWatched(next);
-    const newStatus = next >= anime.episodes ? 'completed' : status;
+    const newStatus = hasTotal && next >= anime.episodes ? 'completed' : status;
     setStatus(newStatus);
 
     if (inList) {
@@ -97,7 +98,10 @@ export const AnimeDetailModal: React.FC<AnimeDetailModalProps> = ({
   const handleDecrement = () => {
     const next = Math.max(0, watched - 1);
     setWatched(next);
-    const newStatus = status === 'completed' && next < anime.episodes ? 'watching' : status;
+    const newStatus =
+      status === 'completed' && anime.episodes > 0 && next < anime.episodes
+        ? 'watching'
+        : status;
     setStatus(newStatus);
 
     if (inList) {
@@ -118,7 +122,7 @@ export const AnimeDetailModal: React.FC<AnimeDetailModalProps> = ({
     setStatus(newStatus);
 
     let nextWatched = watched;
-    if (newStatus === 'completed') {
+    if (newStatus === 'completed' && anime.episodes > 0) {
       nextWatched = anime.episodes;
       setWatched(nextWatched);
     }
@@ -358,7 +362,7 @@ export const AnimeDetailModal: React.FC<AnimeDetailModalProps> = ({
                     {watched}
                   </Text>
                   <Text style={[styles.totalCount, { color: subColor }]}>
-                    / {anime.episodes} Bölüm
+                    / {anime.episodes > 0 ? anime.episodes : '??'} Bölüm
                   </Text>
                 </View>
 
