@@ -65,7 +65,14 @@ function toFriendlyListError(err: unknown, fallback: string): string {
   }
   return fallback;
 }
-import { AnimeItem, AnimeStatus, ListStats, mergeCatalogWithUserTracking, SortOption } from '@/types/anime';
+import {
+  AnimeItem,
+  AnimeStatus,
+  ListStats,
+  mergeCatalogWithUserTracking,
+  computeEpisodeProgress,
+  SortOption,
+} from '@/types/anime';
 import React, {
   createContext,
   useCallback,
@@ -462,18 +469,22 @@ export const AnimeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     ) => {
       const validStatus: AnimeItem['status'] =
         status === 'all' || status === 'favorites' ? 'watching' : status;
-      const targetEpisodes =
+      const initialRaw =
         validStatus === 'completed' && anime.episodes > 0
           ? anime.episodes
           : Math.max(0, watchedEpisodes);
+      const { watchedEpisodes: resolvedWatched, status: resolvedStatus } =
+        computeEpisodeProgress(validStatus, 0, initialRaw, anime.episodes);
 
       const previousItem = myListRef.current.find((item) => item.id === anime.id);
       const itemToSave: AnimeItem = {
         ...anime,
-        status: validStatus,
-        watchedEpisodes: targetEpisodes,
-        currentSeason:
-          options?.currentSeason ?? previousItem?.currentSeason ?? anime.currentSeason ?? 1,
+        status: resolvedStatus,
+        watchedEpisodes: resolvedWatched,
+        currentSeason: Math.max(
+          1,
+          options?.currentSeason ?? previousItem?.currentSeason ?? anime.currentSeason ?? 1
+        ),
         myScore,
         isFavorite:
           options?.isFavorite ?? previousItem?.isFavorite ?? anime.isFavorite ?? false,
@@ -546,10 +557,28 @@ export const AnimeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const previousItem = myListRef.current.find((item) => item.id === id);
       if (!previousItem) return;
 
+      const resolvedUpdates: Partial<AnimeItem> = { ...updates };
+      if (updates.watchedEpisodes !== undefined) {
+        const baseStatus = updates.status ?? previousItem.status;
+        const progress = computeEpisodeProgress(
+          baseStatus,
+          previousItem.watchedEpisodes,
+          updates.watchedEpisodes,
+          previousItem.episodes
+        );
+        resolvedUpdates.watchedEpisodes = progress.watchedEpisodes;
+        if (updates.status === undefined) {
+          resolvedUpdates.status = progress.status;
+        }
+      }
+      if (updates.currentSeason !== undefined) {
+        resolvedUpdates.currentSeason = Math.max(1, updates.currentSeason);
+      }
+
       setMyList((prev) =>
         prev.map((item) =>
           item.id === id
-            ? { ...item, ...updates, updatedAt: new Date().toISOString() }
+            ? { ...item, ...resolvedUpdates, updatedAt: new Date().toISOString() }
             : item
         )
       );
@@ -563,11 +592,11 @@ export const AnimeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setMyListError(null);
       supabaseAnimeService
         .updateUserTracking(id, {
-          status: updates.status,
-          watchedEpisodes: updates.watchedEpisodes,
-          currentSeason: updates.currentSeason,
-          myScore: updates.myScore,
-          isFavorite: updates.isFavorite,
+          status: resolvedUpdates.status,
+          watchedEpisodes: resolvedUpdates.watchedEpisodes,
+          currentSeason: resolvedUpdates.currentSeason,
+          myScore: resolvedUpdates.myScore,
+          isFavorite: resolvedUpdates.isFavorite,
         })
         .catch((err: unknown) => {
           if (isLatestOpForAnime(id, opId)) {
@@ -589,15 +618,13 @@ export const AnimeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const previousItem = myListRef.current.find((item) => item.id === id);
       if (!previousItem) return;
 
-      const newWatched =
-        previousItem.episodes > 0
-          ? Math.min(previousItem.episodes, previousItem.watchedEpisodes + 1)
-          : previousItem.watchedEpisodes + 1;
-      const isNowCompleted =
-        previousItem.episodes > 0 && newWatched >= previousItem.episodes;
-      const nextStatus: AnimeItem['status'] = isNowCompleted
-        ? 'completed'
-        : previousItem.status;
+      const { watchedEpisodes: newWatched, status: nextStatus } =
+        computeEpisodeProgress(
+          previousItem.status,
+          previousItem.watchedEpisodes,
+          previousItem.watchedEpisodes + 1,
+          previousItem.episodes
+        );
 
       setMyList((prev) =>
         prev.map((item) =>
@@ -644,13 +671,13 @@ export const AnimeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const previousItem = myListRef.current.find((item) => item.id === id);
       if (!previousItem) return;
 
-      const newWatched = Math.max(0, previousItem.watchedEpisodes - 1);
-      const nextStatus: AnimeItem['status'] =
-        previousItem.status === 'completed' &&
-        previousItem.episodes > 0 &&
-        newWatched < previousItem.episodes
-          ? 'watching'
-          : previousItem.status;
+      const { watchedEpisodes: newWatched, status: nextStatus } =
+        computeEpisodeProgress(
+          previousItem.status,
+          previousItem.watchedEpisodes,
+          previousItem.watchedEpisodes - 1,
+          previousItem.episodes
+        );
 
       setMyList((prev) =>
         prev.map((item) =>

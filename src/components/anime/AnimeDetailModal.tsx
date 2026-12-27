@@ -3,12 +3,13 @@ import {
   Modal,
   View,
   Text,
+  TextInput,
   StyleSheet,
   Pressable,
   ScrollView,
 } from 'react-native';
 import { Image } from 'expo-image';
-import { AnimeItem } from '@/types/anime';
+import { AnimeItem, computeEpisodeProgress } from '@/types/anime';
 import { useAnime } from '@/context/AnimeContext';
 import {
   CloseIcon,
@@ -49,7 +50,7 @@ export const AnimeDetailModal: React.FC<AnimeDetailModalProps> = ({
   } = useAnime();
 
   const [watched, setWatched] = useState(0);
-  const [seasonNum, setSeasonNum] = useState<number>(1);
+  const [episodeInput, setEpisodeInput] = useState('0');
   const [status, setStatus] = useState<AnimeItem['status']>('watching');
   const [myScore, setMyScore] = useState<number>(0);
   const [saveSuccessMsg, setSaveSuccessMsg] = useState<string | null>(null);
@@ -61,12 +62,13 @@ export const AnimeDetailModal: React.FC<AnimeDetailModalProps> = ({
       const existing = getAnimeFromList(anime.id);
       if (existing) {
         setWatched(existing.watchedEpisodes);
-        setSeasonNum(existing.currentSeason ?? 1);
+        setEpisodeInput(String(existing.watchedEpisodes));
         setStatus(existing.status);
         setMyScore(existing.myScore ?? 0);
       } else {
-        setWatched(anime.watchedEpisodes || 0);
-        setSeasonNum(anime.currentSeason ?? 1);
+        const initWatched = anime.watchedEpisodes || 0;
+        setWatched(initWatched);
+        setEpisodeInput(String(initWatched));
         setStatus(anime.status || 'watching');
         setMyScore(anime.myScore ?? 0);
       }
@@ -82,39 +84,28 @@ export const AnimeDetailModal: React.FC<AnimeDetailModalProps> = ({
   const elementBg = isDarkMode ? '#24272D' : '#F4F4F5';
   const borderCol = isDarkMode ? '#33373E' : '#E4E4E7';
 
-  // Handle Stepper
-  const handleIncrement = () => {
-    const hasTotal = anime.episodes > 0;
-    const next = hasTotal ? Math.min(anime.episodes, watched + 1) : watched + 1;
-    setWatched(next);
-    const newStatus = hasTotal && next >= anime.episodes ? 'completed' : status;
-    setStatus(newStatus);
+  const applyWatchedChange = (targetRaw: number) => {
+    const baseStatus = inList ? status : 'plan_to_watch';
+    const { watchedEpisodes: nextWatched, status: nextStatus } =
+      computeEpisodeProgress(baseStatus, watched, targetRaw, anime.episodes);
+
+    setWatched(nextWatched);
+    setEpisodeInput(String(nextWatched));
+    setStatus(nextStatus);
 
     if (inList) {
-      updateAnime(anime.id, { watchedEpisodes: next, status: newStatus });
+      updateAnime(anime.id, { watchedEpisodes: nextWatched, status: nextStatus });
+    } else if (nextWatched > 0) {
+      addToList(anime, nextStatus, nextWatched, myScore, {
+        currentSeason: Math.max(1, anime.currentSeason ?? 1),
+      });
     }
   };
 
-  const handleDecrement = () => {
-    const next = Math.max(0, watched - 1);
-    setWatched(next);
-    const newStatus =
-      status === 'completed' && anime.episodes > 0 && next < anime.episodes
-        ? 'watching'
-        : status;
-    setStatus(newStatus);
-
-    if (inList) {
-      updateAnime(anime.id, { watchedEpisodes: next, status: newStatus });
-    }
-  };
-
-  const handleSeasonChange = (delta: number) => {
-    const nextSeason = Math.max(1, seasonNum + delta);
-    setSeasonNum(nextSeason);
-    if (inList) {
-      updateAnime(anime.id, { currentSeason: nextSeason });
-    }
+  const handleEpisodeInputCommit = () => {
+    const digits = episodeInput.replace(/[^0-9]/g, '');
+    const parsed = digits.length > 0 ? parseInt(digits, 10) : 0;
+    applyWatchedChange(parsed);
   };
 
   // Status button press
@@ -125,6 +116,7 @@ export const AnimeDetailModal: React.FC<AnimeDetailModalProps> = ({
     if (newStatus === 'completed' && anime.episodes > 0) {
       nextWatched = anime.episodes;
       setWatched(nextWatched);
+      setEpisodeInput(String(nextWatched));
     }
 
     // If already in list, update it; if not in list, add it to "Listem"!
@@ -133,7 +125,7 @@ export const AnimeDetailModal: React.FC<AnimeDetailModalProps> = ({
       setSaveSuccessMsg('Durum güncellendi!');
     } else {
       addToList(anime, newStatus, nextWatched, myScore, {
-        currentSeason: seasonNum,
+        currentSeason: Math.max(1, anime.currentSeason ?? 1),
       });
       setSaveSuccessMsg('Listene eklendi!');
     }
@@ -152,7 +144,7 @@ export const AnimeDetailModal: React.FC<AnimeDetailModalProps> = ({
   // Explicit Save / Add to List button
   const handleSaveToList = () => {
     addToList(anime, status, watched, myScore, {
-      currentSeason: seasonNum,
+      currentSeason: Math.max(1, anime.currentSeason ?? 1),
     });
     setSaveSuccessMsg('Listene kaydedildi!');
     setTimeout(() => setSaveSuccessMsg(null), 3000);
@@ -187,7 +179,7 @@ export const AnimeDetailModal: React.FC<AnimeDetailModalProps> = ({
                 } else {
                   addToList(anime, status, watched, myScore, {
                     isFavorite: true,
-                    currentSeason: seasonNum,
+                    currentSeason: Math.max(1, anime.currentSeason ?? 1),
                   });
                 }
               }}
@@ -326,85 +318,82 @@ export const AnimeDetailModal: React.FC<AnimeDetailModalProps> = ({
               ]}>
               <View style={styles.sectionTitleRow}>
                 <Text style={[styles.sectionTitle, { color: textColor }]}>Bölüm Takibi</Text>
-                <Text style={[styles.sectionSubtitle, { color: '#F59E0B' }]}>
-                  %{progressPercent} Tamamlandı
+                {anime.episodes > 0 && (
+                  <Text style={[styles.sectionSubtitle, { color: '#F59E0B' }]}>
+                    %{progressPercent} Tamamlandı
+                  </Text>
+                )}
+              </View>
+
+              {/* Progress Bar (only when total episodes known) */}
+              {anime.episodes > 0 && (
+                <View style={styles.progressTrack}>
+                  <View
+                    style={[
+                      styles.progressBar,
+                      {
+                        width: `${progressPercent}%`,
+                        backgroundColor: status === 'completed' ? '#10B981' : '#F59E0B',
+                      },
+                    ]}
+                  />
+                </View>
+              )}
+
+              {/* Large Centered Episode Input / Total */}
+              <View style={styles.episodeCenterRow}>
+                <TextInput
+                  value={episodeInput}
+                  onChangeText={(txt) => setEpisodeInput(txt.replace(/[^0-9]/g, ''))}
+                  onEndEditing={handleEpisodeInputCommit}
+                  onSubmitEditing={handleEpisodeInputCommit}
+                  keyboardType="number-pad"
+                  returnKeyType="done"
+                  selectTextOnFocus
+                  maxLength={5}
+                  style={[
+                    styles.episodeInput,
+                    { color: textColor, backgroundColor: bgModal, borderColor: borderCol },
+                  ]}
+                  accessibilityLabel="İzlenen bölüm sayısı"
+                />
+                <Text style={[styles.episodeSlash, { color: subColor }]}>/</Text>
+                <Text style={[styles.totalCountLarge, { color: subColor }]}>
+                  {anime.episodes > 0 ? anime.episodes : '??'}
                 </Text>
               </View>
 
-              {/* Progress Bar */}
-              <View style={styles.progressTrack}>
-                <View
-                  style={[
-                    styles.progressBar,
-                    {
-                      width: `${progressPercent}%`,
-                      backgroundColor: status === 'completed' ? '#10B981' : '#F59E0B',
-                    },
-                  ]}
-                />
-              </View>
-
-              {/* Stepper Controls */}
-              <View style={styles.stepperRow}>
+              {/* Quick Stepper Buttons: -1, +1, +5, +10 */}
+              <View style={styles.quickButtonsRow}>
                 <Pressable
                   style={({ pressed }) => [
-                    styles.stepperBtn,
+                    styles.quickDeltaBtn,
                     { backgroundColor: bgModal, borderColor: borderCol },
+                    watched <= 0 && styles.quickDeltaDisabled,
                     pressed && styles.pressed,
                   ]}
-                  onPress={handleDecrement}
+                  onPress={() => applyWatchedChange(watched - 1)}
                   disabled={watched <= 0}>
-                  <Text style={[styles.stepperBtnText, { color: textColor }]}>-</Text>
+                  <Text style={[styles.quickDeltaText, { color: textColor }]}>-1</Text>
                 </Pressable>
 
-                <View style={styles.stepperDisplay}>
-                  <Text style={[styles.watchedCount, { color: textColor }]}>
-                    {watched}
-                  </Text>
-                  <Text style={[styles.totalCount, { color: subColor }]}>
-                    / {anime.episodes > 0 ? anime.episodes : '??'} Bölüm
-                  </Text>
-                </View>
-
-                <Pressable
-                  style={({ pressed }) => [
-                    styles.stepperBtn,
-                    { backgroundColor: '#FFBE1A' },
-                    pressed && styles.pressed,
-                  ]}
-                  onPress={handleIncrement}
-                  disabled={anime.episodes > 0 && watched >= anime.episodes}>
-                  <PlusIcon size={16} color="#18181B" />
-                </Pressable>
-              </View>
-
-              {/* Season Stepper Row */}
-              <View style={[styles.seasonStepperRow, { borderTopColor: borderCol }]}>
-                <Text style={[styles.seasonLabel, { color: subColor }]}>Takip Edilen Sezon</Text>
-                <View style={styles.seasonControls}>
-                  <Pressable
-                    style={({ pressed }) => [
-                      styles.seasonBtn,
-                      { backgroundColor: bgModal, borderColor: borderCol },
-                      pressed && styles.pressed,
-                    ]}
-                    onPress={() => handleSeasonChange(-1)}
-                    disabled={seasonNum <= 1}>
-                    <Text style={[styles.seasonBtnText, { color: textColor }]}>-</Text>
-                  </Pressable>
-                  <Text style={[styles.seasonValue, { color: textColor }]}>
-                    {seasonNum}. Sezon
-                  </Text>
-                  <Pressable
-                    style={({ pressed }) => [
-                      styles.seasonBtn,
-                      { backgroundColor: bgModal, borderColor: borderCol },
-                      pressed && styles.pressed,
-                    ]}
-                    onPress={() => handleSeasonChange(1)}>
-                    <PlusIcon size={13} color={textColor} />
-                  </Pressable>
-                </View>
+                {[1, 5, 10].map((delta) => {
+                  const isAtMax = anime.episodes > 0 && watched >= anime.episodes;
+                  return (
+                    <Pressable
+                      key={delta}
+                      style={({ pressed }) => [
+                        styles.quickDeltaBtn,
+                        styles.quickDeltaPrimary,
+                        isAtMax && styles.quickDeltaDisabled,
+                        pressed && styles.pressed,
+                      ]}
+                      onPress={() => applyWatchedChange(watched + delta)}
+                      disabled={isAtMax}>
+                      <Text style={styles.quickDeltaPrimaryText}>+{delta}</Text>
+                    </Pressable>
+                  );
+                })}
               </View>
             </View>
 
@@ -645,71 +634,60 @@ const styles = StyleSheet.create({
     height: '100%',
     borderRadius: 3,
   },
-  stepperRow: {
+  episodeCenterRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 16,
+    gap: 8,
+    marginVertical: 8,
   },
-  stepperBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    justifyContent: 'center',
-    alignItems: 'center',
+  episodeInput: {
+    minWidth: 72,
+    height: 46,
+    borderRadius: 12,
     borderWidth: 1,
-  },
-  stepperBtnText: {
-    fontSize: 20,
-    fontWeight: 'bold',
-  },
-  stepperDisplay: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: 4,
-  },
-  watchedCount: {
-    fontSize: 22,
+    fontSize: 24,
     fontWeight: '800',
+    textAlign: 'center',
+    paddingHorizontal: 10,
   },
-  totalCount: {
-    fontSize: 14,
-    fontWeight: '500',
-  },
-  seasonStepperRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: 12,
-    paddingTop: 12,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  seasonLabel: {
-    fontSize: 13,
+  episodeSlash: {
+    fontSize: 22,
     fontWeight: '600',
   },
-  seasonControls: {
+  totalCountLarge: {
+    fontSize: 22,
+    fontWeight: '700',
+  },
+  quickButtonsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 8,
+    marginTop: 4,
   },
-  seasonBtn: {
-    width: 30,
-    height: 30,
-    borderRadius: 8,
+  quickDeltaBtn: {
+    flex: 1,
+    height: 38,
+    borderRadius: 10,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  seasonBtnText: {
-    fontSize: 16,
-    fontWeight: '700',
+  quickDeltaPrimary: {
+    backgroundColor: '#FFBE1A',
+    borderColor: '#FFBE1A',
   },
-  seasonValue: {
-    fontSize: 13.5,
-    fontWeight: '700',
-    minWidth: 68,
-    textAlign: 'center',
+  quickDeltaDisabled: {
+    opacity: 0.4,
+  },
+  quickDeltaText: {
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  quickDeltaPrimaryText: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#18181B',
   },
   statusChipsContainer: {
     flexDirection: 'row',

@@ -59,11 +59,48 @@ export function mergeCatalogWithUserTracking(
     ...catalog,
     status: tracking?.status ?? 'plan_to_watch',
     watchedEpisodes: tracking?.watchedEpisodes ?? 0,
-    currentSeason: tracking?.currentSeason ?? 1,
+    currentSeason: Math.max(1, tracking?.currentSeason ?? 1),
     myScore: tracking?.myScore ?? 0,
     isFavorite: tracking?.isFavorite ?? false,
     updatedAt: tracking?.updatedAt ?? new Date().toISOString(),
   };
+}
+
+/**
+ * Single source of truth for episode clamping and watch status transitions.
+ */
+export function computeEpisodeProgress(
+  currentStatus: UserAnimeTracking['status'],
+  currentWatched: number,
+  targetWatched: number,
+  totalEpisodes: number
+): { watchedEpisodes: number; status: UserAnimeTracking['status'] } {
+  const safeTotal = Math.max(0, Math.floor(totalEpisodes));
+  const safeRaw = Number.isFinite(targetWatched) ? Math.floor(targetWatched) : 0;
+  const watchedEpisodes =
+    safeTotal > 0 ? Math.min(safeTotal, Math.max(0, safeRaw)) : Math.max(0, safeRaw);
+
+  let nextStatus: UserAnimeTracking['status'] = currentStatus;
+
+  if (safeTotal > 0 && watchedEpisodes >= safeTotal) {
+    nextStatus = 'completed';
+  } else if (
+    currentStatus === 'completed' &&
+    safeTotal > 0 &&
+    watchedEpisodes < safeTotal
+  ) {
+    nextStatus = 'watching';
+  } else if (
+    watchedEpisodes > currentWatched &&
+    watchedEpisodes > 0 &&
+    (currentStatus === 'plan_to_watch' ||
+      currentStatus === 'on_hold' ||
+      currentStatus === 'dropped')
+  ) {
+    nextStatus = 'watching';
+  }
+
+  return { watchedEpisodes, status: nextStatus };
 }
 
 export interface ListStats {
