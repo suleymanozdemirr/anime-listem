@@ -9,7 +9,7 @@ import {
   RefreshControl,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAnime, AnimeProvider } from '@/context/AnimeContext';
 import { Header } from '@/components/anime/Header';
 import { SearchBar } from '@/components/anime/SearchBar';
@@ -20,7 +20,12 @@ import { AnimeListRow } from '@/components/anime/AnimeListRow';
 import { AnimeDetailModal } from '@/components/anime/AnimeDetailModal';
 import { GuestMigrationModal } from '@/components/anime/GuestMigrationModal';
 import { ProfileView } from '@/components/anime/ProfileView';
-import { CustomBottomBar, NavTabId, ENABLE_SEARCH_TAB } from '@/components/anime/CustomBottomBar';
+import {
+  CustomBottomBar,
+  NavTabId,
+  ENABLE_SEARCH_TAB,
+  getBottomBarInset,
+} from '@/components/anime/CustomBottomBar';
 import { AnimeItem } from '@/types/anime';
 
 function AnimeDashboardContent() {
@@ -49,6 +54,8 @@ function AnimeDashboardContent() {
 
   const [currentTab, setCurrentTab] = useState<NavTabId>('home');
   const [selectedAnime, setSelectedAnime] = useState<AnimeItem | null>(null);
+  const insets = useSafeAreaInsets();
+  const bottomBarPadding = getBottomBarInset(insets.bottom);
 
   const bgColor = isDarkMode ? '#121316' : '#FFFFFF';
   const textColor = isDarkMode ? '#FFFFFF' : '#18181B';
@@ -261,7 +268,10 @@ function AnimeDashboardContent() {
             ListHeaderComponent={listHeaderElement}
             ListEmptyComponent={renderEmptyState}
             ListFooterComponent={renderFooter}
-            contentContainerStyle={styles.listContent}
+            contentContainerStyle={[
+              styles.listContent,
+              { paddingBottom: bottomBarPadding },
+            ]}
             columnWrapperStyle={
               currentTab !== 'favorites' && displayData.length > 0
                 ? styles.columnWrapper

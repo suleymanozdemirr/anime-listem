@@ -7,6 +7,8 @@ import {
   Pressable,
   ActivityIndicator,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { getBottomBarInset } from '@/components/anime/CustomBottomBar';
 import { useAnime } from '@/context/AnimeContext';
 import { useAuth } from '@/context/AuthContext';
 import { AuthModal, AuthModalMode } from '@/components/anime/AuthModal';
@@ -22,6 +24,7 @@ const MINUTES_PER_EPISODE = 24;
 export const ProfileView: React.FC<ProfileViewProps> = ({ onBack }) => {
   const { stats, isDarkMode } = useAnime();
   const { user, profile, isLoading: isAuthLoading, signOut } = useAuth();
+  const insets = useSafeAreaInsets();
 
   const [authModalVisible, setAuthModalVisible] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<AuthModalMode>('register');
@@ -70,7 +73,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onBack }) => {
   ];
 
   return (
-    <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
+    <ScrollView
+      contentContainerStyle={[
+        styles.container,
+        { paddingBottom: getBottomBarInset(insets.bottom) },
+      ]}
+      showsVerticalScrollIndicator={false}>
       {onBack && (
         <Pressable
           style={({ pressed }) => [styles.backBtn, pressed && styles.pressed]}

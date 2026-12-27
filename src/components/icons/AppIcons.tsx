@@ -255,7 +255,7 @@ interface DockIconProps {
   cutoutColor?: string;
 }
 
-/** 1. Home Icon (Filled silhouette with arched doorway when active, clean outline when inactive) */
+/** 1. Home Icon (Consistent peaked-roof house silhouette in both active and inactive states) */
 export const DockHomeIcon: React.FC<DockIconProps> = ({
   size = 24,
   color = '#FFFFFF',
@@ -308,26 +308,46 @@ export const DockHomeIcon: React.FC<DockIconProps> = ({
 
   return (
     <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+      {/* Peaked roof outline (two angled slopes) */}
+      <View style={{ width: 20 * s, height: 10 * s, alignItems: 'center', justifyContent: 'flex-end' }}>
+        <View
+          style={{
+            width: 13.5 * s,
+            height: 13.5 * s,
+            borderTopWidth: 2,
+            borderLeftWidth: 2,
+            borderColor: color,
+            transform: [{ translateY: 6.5 * s }, { rotate: '45deg' }],
+            borderTopLeftRadius: 2 * s,
+          }}
+        />
+      </View>
+      {/* Rectangular walls with open top & doorway */}
       <View
         style={{
-          width: size * 0.82,
-          height: size * 0.82,
-          borderWidth: 2,
+          width: 15.5 * s,
+          height: 10 * s,
+          borderLeftWidth: 2,
+          borderRightWidth: 2,
+          borderBottomWidth: 2,
           borderColor: color,
-          borderTopLeftRadius: size * 0.38,
-          borderTopRightRadius: size * 0.38,
-          borderBottomLeftRadius: 6,
-          borderBottomRightRadius: 6,
+          borderBottomLeftRadius: 3 * s,
+          borderBottomRightRadius: 3 * s,
+          marginTop: -1 * s,
           alignItems: 'center',
           justifyContent: 'flex-end',
-          paddingBottom: 4,
         }}>
         <View
           style={{
-            width: 2,
-            height: 4.5,
-            backgroundColor: color,
-            borderRadius: 1,
+            width: 5 * s,
+            height: 5.5 * s,
+            borderTopWidth: 1.8,
+            borderLeftWidth: 1.8,
+            borderRightWidth: 1.8,
+            borderColor: color,
+            borderTopLeftRadius: 2.5 * s,
+            borderTopRightRadius: 2.5 * s,
+            marginBottom: -1,
           }}
         />
       </View>
