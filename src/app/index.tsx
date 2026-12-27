@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -28,13 +28,14 @@ import {
 } from '@/components/anime/CustomBottomBar';
 import { AnimeItem } from '@/types/anime';
 
+const EMPTY_ANIME_LIST: AnimeItem[] = [];
+
 function AnimeDashboardContent() {
   const {
     filteredMyList,
     filteredCatalog,
     searchResults,
-    searchQuery,
-    searchGenreIds,
+    searchCanFetch,
     hasSubmittedSearch,
     isSearchingApi,
     isLoadingMoreSearch,
@@ -67,8 +68,6 @@ function AnimeDashboardContent() {
   const insets = useSafeAreaInsets();
   const bottomBarPadding = getBottomBarInset(insets.bottom);
   const showSearchActionBar = currentTab === 'search' && !hasSubmittedSearch;
-  const searchCanFetch =
-    searchGenreIds.length > 0 || searchQuery.trim().length >= 3;
   const effectiveBottomPadding = showSearchActionBar
     ? bottomBarPadding + 64
     : bottomBarPadding;
@@ -78,11 +77,11 @@ function AnimeDashboardContent() {
   const subTextColor = isDarkMode ? '#A1A1AA' : '#71717A';
 
   // Determine what data to display based on active tab
-  let displayData: AnimeItem[] = [];
+  let displayData: AnimeItem[] = EMPTY_ANIME_LIST;
   let headerTitle = 'Öne Çıkan Animeler';
 
   if (currentTab === 'search') {
-    displayData = hasSubmittedSearch ? searchResults : [];
+    displayData = hasSubmittedSearch ? searchResults : EMPTY_ANIME_LIST;
     headerTitle = 'Anime Ara';
   } else if (currentTab === 'favorites') {
     displayData = filteredMyList;
@@ -92,36 +91,46 @@ function AnimeDashboardContent() {
     headerTitle = 'Öne Çıkan Animeler';
   }
 
-  const handleSelectTab = (tab: NavTabId) => {
-    if (tab === 'search' && !ENABLE_SEARCH_TAB) return;
-    setCurrentTab(tab);
-    if (tab === 'home') {
-      setStatusFilter('all');
-    }
-  };
+  const handleSelectTab = useCallback(
+    (tab: NavTabId) => {
+      if (tab === 'search' && !ENABLE_SEARCH_TAB) return;
+      setCurrentTab(tab);
+      if (tab === 'home') {
+        setStatusFilter('all');
+      }
+    },
+    [setStatusFilter]
+  );
 
-  const listHeaderElement = (
-    <View>
-      {/* Top Bar with app icon, theme switcher, and avatar */}
-      <Header onProfilePress={() => setCurrentTab('profile')} />
+  const handleProfilePress = useCallback(() => {
+    setCurrentTab('profile');
+  }, []);
 
-      {/* Search Bar & Category Chips shown exclusively on Ara tab */}
-      {ENABLE_SEARCH_TAB && currentTab === 'search' && (
-        <SearchBar autoFocus={false} />
-      )}
+  const listHeaderElement = useMemo(
+    () => (
+      <View>
+        {/* Top Bar with app icon, theme switcher, and avatar */}
+        <Header onProfilePress={handleProfilePress} />
 
-      {/* Status Filter Tabs above summary bar in "Favoriler" */}
-      {currentTab === 'favorites' && <StatusTabs />}
+        {/* Search Bar & Category Chips shown exclusively on Ara tab */}
+        {ENABLE_SEARCH_TAB && currentTab === 'search' && (
+          <SearchBar autoFocus={false} />
+        )}
 
-      {/* Section Title / Entries Summary & Sort/Filter Controls (hidden on Search before results) */}
-      {currentTab !== 'search' && (
-        <ListsHeader
-          title={headerTitle}
-          count={displayData.length}
-          showEntriesSummary={currentTab === 'favorites'}
-        />
-      )}
-    </View>
+        {/* Status Filter Tabs above summary bar in "Favoriler" */}
+        {currentTab === 'favorites' && <StatusTabs />}
+
+        {/* Section Title / Entries Summary & Sort/Filter Controls (hidden on Search before results) */}
+        {currentTab !== 'search' && (
+          <ListsHeader
+            title={headerTitle}
+            count={displayData.length}
+            showEntriesSummary={currentTab === 'favorites'}
+          />
+        )}
+      </View>
+    ),
+    [currentTab, displayData.length, handleProfilePress, headerTitle]
   );
 
   const renderEmptyState = () => {
@@ -328,9 +337,9 @@ function AnimeDashboardContent() {
                 : undefined
             }
             showsVerticalScrollIndicator={false}
-            initialNumToRender={10}
-            maxToRenderPerBatch={10}
-            windowSize={7}
+            initialNumToRender={8}
+            maxToRenderPerBatch={6}
+            windowSize={5}
             removeClippedSubviews
             onEndReached={
               currentTab === 'home' && hasMoreCatalog

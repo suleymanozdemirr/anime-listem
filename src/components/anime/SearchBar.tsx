@@ -7,7 +7,7 @@ import {
   Text,
   ActivityIndicator,
 } from 'react-native';
-import { useAnime } from '@/context/AnimeContext';
+import { useAnime, useAnimeSearchQuery } from '@/context/AnimeContext';
 import { SearchIcon, CloseIcon } from '@/components/icons/AppIcons';
 import {
   tenraiApi,
@@ -113,9 +113,8 @@ export const SearchBar: React.FC<SearchBarProps> = ({
   placeholder = 'Anime adı yazın (en az 3 harf)...',
   autoFocus = false,
 }) => {
+  const { searchQuery, setSearchQuery } = useAnimeSearchQuery();
   const {
-    searchQuery,
-    setSearchQuery,
     searchGenreIds,
     toggleSearchGenre,
     executeSearch,

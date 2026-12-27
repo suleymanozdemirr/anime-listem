@@ -94,7 +94,7 @@ interface AnimeContextType {
   searchResults: AnimeItem[];
 
   // Search & Loading state
-  searchQuery: string;
+  searchCanFetch: boolean;
   searchGenreIds: number[];
   hasSubmittedSearch: boolean;
   isSearchingApi: boolean;
@@ -124,7 +124,6 @@ interface AnimeContextType {
   // Actions
   setStatusFilter: (status: AnimeStatus) => void;
   setSortOption: (sort: SortOption) => void;
-  setSearchQuery: (query: string) => void;
   toggleSearchGenre: (genreId: number) => void;
   executeSearch: () => Promise<void>;
   loadMoreSearch: () => Promise<void>;
@@ -171,7 +170,13 @@ interface AnimeContextType {
   resetData: () => Promise<void>;
 }
 
+interface SearchQueryContextType {
+  searchQuery: string;
+  setSearchQuery: (query: string) => void;
+}
+
 const AnimeContext = createContext<AnimeContextType | undefined>(undefined);
+const SearchQueryContext = createContext<SearchQueryContextType | undefined>(undefined);
 
 export const AnimeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, isConfigured } = useAuth();
@@ -1100,75 +1105,160 @@ export const AnimeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return sortList(filtered);
   }, [catalogAnimes, selectedGenres, sortList]);
 
-  const value = {
-    myList,
-    filteredMyList,
-    catalogAnimes,
-    filteredCatalog,
-    searchResults,
-    searchQuery,
-    searchGenreIds,
-    hasSubmittedSearch,
-    isSearchingApi,
-    isLoadingMoreSearch,
-    searchHasNextPage,
-    searchError,
-    isLoadingCatalog,
-    isLoadingMoreCatalog,
-    hasMoreCatalog,
-    catalogError,
-    isLoadingMyList,
-    myListError,
-    statusFilter,
-    sortOption,
-    selectedGenres,
-    listSearchQuery,
-    allGenres,
-    stats,
-    statusCounts,
-    isDarkMode,
-    toggleTheme,
-    setStatusFilter,
-    setSortOption,
-    setSearchQuery,
-    toggleSearchGenre,
-    executeSearch,
-    loadMoreSearch,
-    returnToSearchFilters,
-    pickLuckyAnime,
-    clearSearch,
-    toggleGenre,
-    clearGenres,
-    setListSearchQuery,
-    clearListFilters,
-    isInMyList,
-    getAnimeFromList,
-    addToList,
-    removeFromList: removeFromList,
-    updateAnime,
-    incrementWatched,
-    decrementWatched,
-    toggleFavorite,
-    clearMyListError,
-    isMigrationPromptVisible,
-    pendingGuestCount,
-    isMigratingGuestList,
-    migrationMessage,
-    migrateGuestListToAccount,
-    dismissMigrationPrompt,
-    clearMigrationMessage,
-    refresh,
-    loadMoreCatalog,
-    resetData,
-  };
+  const searchCanFetch = useMemo(
+    () => searchGenreIds.length > 0 || searchQuery.trim().length >= 3,
+    [searchGenreIds, searchQuery]
+  );
 
-  return <AnimeContext.Provider value={value}>{children}</AnimeContext.Provider>;
+  const searchQueryValue = useMemo<SearchQueryContextType>(
+    () => ({
+      searchQuery,
+      setSearchQuery,
+    }),
+    [searchQuery]
+  );
+
+  const value = useMemo<AnimeContextType>(
+    () => ({
+      myList,
+      filteredMyList,
+      catalogAnimes,
+      filteredCatalog,
+      searchResults,
+      searchCanFetch,
+      searchGenreIds,
+      hasSubmittedSearch,
+      isSearchingApi,
+      isLoadingMoreSearch,
+      searchHasNextPage,
+      searchError,
+      isLoadingCatalog,
+      isLoadingMoreCatalog,
+      hasMoreCatalog,
+      catalogError,
+      isLoadingMyList,
+      myListError,
+      statusFilter,
+      sortOption,
+      selectedGenres,
+      listSearchQuery,
+      allGenres,
+      stats,
+      statusCounts,
+      isDarkMode,
+      toggleTheme,
+      setStatusFilter,
+      setSortOption,
+      toggleSearchGenre,
+      executeSearch,
+      loadMoreSearch,
+      returnToSearchFilters,
+      pickLuckyAnime,
+      clearSearch,
+      toggleGenre,
+      clearGenres,
+      setListSearchQuery,
+      clearListFilters,
+      isInMyList,
+      getAnimeFromList,
+      addToList,
+      removeFromList,
+      updateAnime,
+      incrementWatched,
+      decrementWatched,
+      toggleFavorite,
+      clearMyListError,
+      isMigrationPromptVisible,
+      pendingGuestCount,
+      isMigratingGuestList,
+      migrationMessage,
+      migrateGuestListToAccount,
+      dismissMigrationPrompt,
+      clearMigrationMessage,
+      refresh,
+      loadMoreCatalog,
+      resetData,
+    }),
+    [
+      myList,
+      filteredMyList,
+      catalogAnimes,
+      filteredCatalog,
+      searchResults,
+      searchCanFetch,
+      searchGenreIds,
+      hasSubmittedSearch,
+      isSearchingApi,
+      isLoadingMoreSearch,
+      searchHasNextPage,
+      searchError,
+      isLoadingCatalog,
+      isLoadingMoreCatalog,
+      hasMoreCatalog,
+      catalogError,
+      isLoadingMyList,
+      myListError,
+      statusFilter,
+      sortOption,
+      selectedGenres,
+      listSearchQuery,
+      allGenres,
+      stats,
+      statusCounts,
+      isDarkMode,
+      toggleTheme,
+      toggleSearchGenre,
+      executeSearch,
+      loadMoreSearch,
+      returnToSearchFilters,
+      pickLuckyAnime,
+      clearSearch,
+      toggleGenre,
+      clearGenres,
+      clearListFilters,
+      isInMyList,
+      getAnimeFromList,
+      addToList,
+      removeFromList,
+      updateAnime,
+      incrementWatched,
+      decrementWatched,
+      toggleFavorite,
+      clearMyListError,
+      isMigrationPromptVisible,
+      pendingGuestCount,
+      isMigratingGuestList,
+      migrationMessage,
+      migrateGuestListToAccount,
+      dismissMigrationPrompt,
+      clearMigrationMessage,
+      refresh,
+      loadMoreCatalog,
+      resetData,
+    ]
+  );
+
+  return (
+    <AnimeContext.Provider value={value}>
+      <SearchQueryContext.Provider value={searchQueryValue}>
+        {children}
+      </SearchQueryContext.Provider>
+    </AnimeContext.Provider>
+  );
 };
 
 export const useAnime = (): AnimeContextType => {
   const context = useContext(AnimeContext);
   if (!context) {
     throw new Error('useAnime must be used within an AnimeProvider');
+  }
+  return context;
+};
+
+export const useAnimeSearchQuery = (): SearchQueryContextType => {
+  const context = useContext(SearchQueryContext);
+  if (!context) {
+    throw new Error('useAnimeSearchQuery must be used within an AnimeProvider');
   }
   return context;
 };
