@@ -1,0 +1,991 @@
+import { tenraiApi } from '@/services/tenraiApi';
+import { supabaseAnimeService } from '@/services/supabaseAnimeService';
+import { useAuth } from '@/context/AuthContext';
+
+const GUEST_LIST_STORAGE_KEY = 'animelistem.guest_list.v1';
+const GUEST_DIRTY_STORAGE_KEY = 'animelistem.guest_dirty.v1';
+
+const isWebSSR = (): boolean =>
+  Platform.OS === 'web' && typeof window === 'undefined';
+
+async function readGuestListFromStorage(): Promise<AnimeItem[] | null> {
+  if (isWebSSR()) return null;
+  try {
+    const raw = await AsyncStorage.getItem(GUEST_LIST_STORAGE_KEY);
+    if (raw === null) return null;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as AnimeItem[]) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function readGuestDirtyFlag(): Promise<boolean> {
+  if (isWebSSR()) return false;
+  try {
+    return (await AsyncStorage.getItem(GUEST_DIRTY_STORAGE_KEY)) === '1';
+  } catch {
+    return false;
+  }
+}
+
+async function markGuestListDirty(): Promise<void> {
+  if (isWebSSR()) return;
+  try {
+    await AsyncStorage.setItem(GUEST_DIRTY_STORAGE_KEY, '1');
+  } catch {
+    // Ignore storage errors gracefully
+  }
+}
+
+async function writeGuestListToStorage(items: AnimeItem[]): Promise<void> {
+  if (isWebSSR()) return;
+  try {
+    await AsyncStorage.setItem(GUEST_LIST_STORAGE_KEY, JSON.stringify(items));
+  } catch {
+    // Ignore storage quota errors gracefully
+  }
+}
+
+async function clearGuestListFromStorage(): Promise<void> {
+  if (isWebSSR()) return;
+  await AsyncStorage.multiRemove([GUEST_LIST_STORAGE_KEY, GUEST_DIRTY_STORAGE_KEY]);
+}
+
+function toFriendlyListError(err: unknown, fallback: string): string {
+  const msg = err instanceof Error ? err.message.toLowerCase() : '';
+  if (msg.includes('network') || msg.includes('fetch') || msg.includes('timeout')) {
+    return 'İnternet bağlantısı kurulamadı. Değişiklik geri alındı.';
+  }
+  if (msg.includes('oturum') || msg.includes('jwt') || msg.includes('auth')) {
+    return 'Oturum doğrulanamadı. Lütfen tekrar giriş yapın.';
+  }
+  if (msg.includes('42501') || msg.includes('permission') || msg.includes('rls')) {
+    return 'Bu işlem için yetkiniz bulunmuyor.';
+  }
+  return fallback;
+}
+import { AnimeItem, AnimeStatus, ListStats, mergeCatalogWithUserTracking, SortOption } from '@/types/anime';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { Platform } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+interface AnimeContextType {
+  // Lists
+  myList: AnimeItem[];
+  filteredMyList: AnimeItem[];
+  catalogAnimes: AnimeItem[];
+  filteredCatalog: AnimeItem[];
+  searchResults: AnimeItem[];
+
+  // Search & Loading state
+  searchQuery: string;
+  isSearchingApi: boolean;
+  isLoadingCatalog: boolean;
+  isLoadingMoreCatalog: boolean;
+  hasMoreCatalog: boolean;
+  catalogError: string | null;
+  isLoadingMyList: boolean;
+  myListError: string | null;
+
+  // Filters & Sorting
+  statusFilter: AnimeStatus;
+  sortOption: SortOption;
+  selectedGenres: string[];
+  listSearchQuery: string;
+  allGenres: string[];
+  stats: ListStats;
+  statusCounts: Record<AnimeStatus, number>;
+
+  // Theme
+  isDarkMode: boolean;
+  toggleTheme: () => void;
+
+  // Actions
+  setStatusFilter: (status: AnimeStatus) => void;
+  setSortOption: (sort: SortOption) => void;
+  setSearchQuery: (query: string) => void;
+  clearSearch: () => void;
+  toggleGenre: (genre: string) => void;
+  clearGenres: () => void;
+  setListSearchQuery: (query: string) => void;
+  clearListFilters: () => void;
+
+  // List Management (Add / Update / Remove)
+  isInMyList: (id: string) => boolean;
+  getAnimeFromList: (id: string) => AnimeItem | undefined;
+  addToList: (
+    anime: AnimeItem,
+    status?: AnimeStatus,
+    watchedEpisodes?: number,
+    myScore?: number,
+    options?: { isFavorite?: boolean; currentSeason?: number }
+  ) => void;
+  removeFromList: (id: string) => void;
+  updateAnime: (id: string, updates: Partial<AnimeItem>) => void;
+  incrementWatched: (id: string) => void;
+  decrementWatched: (id: string) => void;
+  toggleFavorite: (id: string) => void;
+  clearMyListError: () => void;
+
+  // Guest List Migration
+  isMigrationPromptVisible: boolean;
+  pendingGuestCount: number;
+  isMigratingGuestList: boolean;
+  migrationMessage: { type: 'success' | 'error'; text: string } | null;
+  migrateGuestListToAccount: () => Promise<void>;
+  dismissMigrationPrompt: () => void;
+  clearMigrationMessage: () => void;
+
+  // Data Refresh & Pagination
+  refresh: () => Promise<void>;
+  loadMoreCatalog: () => Promise<void>;
+  resetData: () => Promise<void>;
+}
+
+const AnimeContext = createContext<AnimeContextType | undefined>(undefined);
+
+export const AnimeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { user, isConfigured } = useAuth();
+  const isAuthenticated = Boolean(user && isConfigured);
+
+  // User's personal list ("Listem")
+  const [myList, setMyList] = useState<AnimeItem[]>([]);
+  const [isLoadingMyList, setIsLoadingMyList] = useState<boolean>(false);
+  const [myListError, setMyListError] = useState<string | null>(null);
+  const [guestStorageLoaded, setGuestStorageLoaded] = useState<boolean>(false);
+
+  // Guest -> Account Migration State
+  const [isMigrationPromptVisible, setIsMigrationPromptVisible] = useState<boolean>(false);
+  const [pendingGuestCount, setPendingGuestCount] = useState<number>(0);
+  const [isMigratingGuestList, setIsMigratingGuestList] = useState<boolean>(false);
+  const [migrationMessage, setMigrationMessage] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+
+  // Discovery catalog from Tenrai API
+  const [catalogAnimes, setCatalogAnimes] = useState<AnimeItem[]>([]);
+  const [isLoadingCatalog, setIsLoadingCatalog] = useState<boolean>(true);
+  const [isLoadingMoreCatalog, setIsLoadingMoreCatalog] = useState<boolean>(false);
+  const [catalogPage, setCatalogPage] = useState<number>(1);
+  const [hasMoreCatalog, setHasMoreCatalog] = useState<boolean>(true);
+  const [catalogError, setCatalogError] = useState<string | null>(null);
+
+  // Live Tenrai API Search
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [searchResults, setSearchResults] = useState<AnimeItem[]>([]);
+  const [isSearchingApi, setIsSearchingApi] = useState<boolean>(false);
+
+  // Filters & Display
+  const [statusFilter, setStatusFilter] = useState<AnimeStatus>('all');
+  const [sortOption, setSortOption] = useState<SortOption>('score_desc');
+  const [selectedGenres, setSelectedGenres] = useState<string[]>([]);
+  const [listSearchQuery, setListSearchQuery] = useState<string>('');
+  const [isDarkMode, setIsDarkMode] = useState<boolean>(true);
+
+  // Load Catalog from Jikan API
+  const loadTenraiCatalog = useCallback(async (forceRefresh = false) => {
+    setIsLoadingCatalog(true);
+    setCatalogError(null);
+    setCatalogPage(1);
+    try {
+      const items = await tenraiApi.getTopAnime(1, 'bypopularity', forceRefresh);
+      const loaded =
+        items && items.length > 0
+          ? items
+          : await tenraiApi.getTopAnime(1, undefined, forceRefresh);
+      setCatalogAnimes(loaded);
+      setHasMoreCatalog(loaded.length >= 20);
+
+      // Refresh catalog metadata on existing user list WITHOUT overwriting user tracking fields,
+      // or seed initial local demo list only when unauthenticated, empty, and no prior guest list saved.
+      if (isAuthenticated) {
+        setMyList((prev) => {
+          const catalogById = new Map(loaded.map((c) => [c.id, c]));
+          return prev.map((existing) => {
+            const freshCatalog = catalogById.get(existing.id);
+            return freshCatalog
+              ? mergeCatalogWithUserTracking(freshCatalog, existing)
+              : existing;
+          });
+        });
+      } else {
+        const storedGuest = await readGuestListFromStorage();
+        setMyList((prev) => {
+          const base = storedGuest !== null ? storedGuest : prev;
+          if (base.length === 0 && storedGuest === null) {
+            const seeded = loaded.slice(0, 6).map((item, index) => {
+              let st: AnimeItem['status'] = 'watching';
+              if (index === 1 || index === 3) st = 'completed';
+              else if (index >= 4) st = 'plan_to_watch';
+              return mergeCatalogWithUserTracking(item, {
+                status: st,
+                watchedEpisodes:
+                  st === 'completed'
+                    ? item.episodes
+                    : item.episodes > 1
+                    ? Math.max(1, Math.floor(item.episodes * 0.7))
+                    : 1,
+                currentSeason: 1,
+                myScore: item.score > 0 ? Math.round(item.score) : 0,
+                isFavorite: item.score >= 8.5,
+              });
+            });
+            writeGuestListToStorage(seeded);
+            return seeded;
+          }
+
+          const catalogById = new Map(loaded.map((c) => [c.id, c]));
+          return base.map((existing) => {
+            const freshCatalog = catalogById.get(existing.id);
+            return freshCatalog
+              ? mergeCatalogWithUserTracking(freshCatalog, existing)
+              : existing;
+          });
+        });
+      }
+    } catch (err: unknown) {
+      console.error('[AnimeContext] Error loading Jikan catalog:', err);
+      setCatalogError('Jikan API bağlantısı sağlanamadı. Lütfen internet bağlantınızı kontrol edin.');
+    } finally {
+      setIsLoadingCatalog(false);
+    }
+  }, [isAuthenticated]);
+
+  const loadMoreCatalog = useCallback(async () => {
+    if (isLoadingCatalog || isLoadingMoreCatalog || !hasMoreCatalog) return;
+    setIsLoadingMoreCatalog(true);
+    const nextPage = catalogPage + 1;
+    try {
+      const nextItems = await tenraiApi.getTopAnime(nextPage, 'bypopularity');
+      if (!nextItems || nextItems.length === 0) {
+        setHasMoreCatalog(false);
+        return;
+      }
+      setCatalogAnimes((prev) => {
+        const existingIds = new Set(prev.map((a) => a.id));
+        const unique = nextItems.filter((a) => !existingIds.has(a.id));
+        return [...prev, ...unique];
+      });
+      setCatalogPage(nextPage);
+    } catch (err: unknown) {
+      console.error('[AnimeContext] Error loading next catalog page:', err);
+    } finally {
+      setIsLoadingMoreCatalog(false);
+    }
+  }, [catalogPage, hasMoreCatalog, isLoadingCatalog, isLoadingMoreCatalog]);
+
+  useEffect(() => {
+    loadTenraiCatalog();
+  }, [loadTenraiCatalog]);
+
+  const myListRef = useRef(myList);
+  useEffect(() => {
+    myListRef.current = myList;
+  }, [myList]);
+
+  // Tracks the latest optimistic mutation ID per animeId to avoid stale rollbacks
+  const pendingOpSeqRef = useRef<number>(0);
+  const latestAnimeOpRef = useRef<Map<string, number>>(new Map());
+
+  const nextOpForAnime = useCallback((animeId: string): number => {
+    const next = ++pendingOpSeqRef.current;
+    latestAnimeOpRef.current.set(animeId, next);
+    return next;
+  }, []);
+
+  const isLatestOpForAnime = useCallback((animeId: string, opId: number): boolean => {
+    return latestAnimeOpRef.current.get(animeId) === opId;
+  }, []);
+
+  // Separate Guest List (AsyncStorage) vs Authenticated Account List (Supabase)
+  useEffect(() => {
+    let isMounted = true;
+
+    if (!isAuthenticated) {
+      // Clear any previous account data & restore local guest list
+      setIsMigrationPromptVisible(false);
+      setPendingGuestCount(0);
+      setMyListError(null);
+      setIsLoadingMyList(true);
+
+      readGuestListFromStorage()
+        .then((stored) => {
+          if (!isMounted) return;
+          if (stored !== null) {
+            setMyList(stored);
+          } else {
+            setMyList([]);
+          }
+          setGuestStorageLoaded(true);
+        })
+        .finally(() => {
+          if (isMounted) setIsLoadingMyList(false);
+        });
+
+      return () => {
+        isMounted = false;
+      };
+    }
+
+    // Authenticated user: clear local/previous memory & load from Supabase
+    setGuestStorageLoaded(false);
+    setMyList([]);
+    setIsLoadingMyList(true);
+    setMyListError(null);
+
+    Promise.all([
+      supabaseAnimeService.fetchUserAnimeList(),
+      readGuestListFromStorage(),
+      readGuestDirtyFlag(),
+    ])
+      .then(([accountItems, guestItems, isGuestDirty]) => {
+        if (!isMounted) return;
+        setMyList(accountItems);
+
+        if (isGuestDirty && guestItems && guestItems.length > 0) {
+          setPendingGuestCount(guestItems.length);
+          setIsMigrationPromptVisible(true);
+        } else {
+          setPendingGuestCount(0);
+          setIsMigrationPromptVisible(false);
+        }
+      })
+      .catch((err: unknown) => {
+        if (!isMounted) return;
+        setMyListError(
+          toFriendlyListError(err, 'Anime listeniz sunucudan yüklenemedi.')
+        );
+      })
+      .finally(() => {
+        if (isMounted) setIsLoadingMyList(false);
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [isAuthenticated, user?.id]);
+
+  // Persist guest changes automatically to AsyncStorage (never while authenticated)
+  useEffect(() => {
+    if (!isAuthenticated && guestStorageLoaded) {
+      writeGuestListToStorage(myList);
+    }
+  }, [myList, isAuthenticated, guestStorageLoaded]);
+
+  // Tenrai API Live Search with debouncing
+  useEffect(() => {
+    if (!searchQuery.trim()) {
+      setSearchResults([]);
+      setIsSearchingApi(false);
+      return;
+    }
+
+    setIsSearchingApi(true);
+    const timer = setTimeout(async () => {
+      try {
+        const results = await tenraiApi.searchAnime(searchQuery);
+        // Merge fresh Jikan catalog data with existing user tracking fields safely
+        const enrichedResults = results.map((item) => {
+          const existing = myListRef.current.find((m) => m.id === item.id);
+          return existing ? mergeCatalogWithUserTracking(item, existing) : item;
+        });
+        setSearchResults(enrichedResults);
+      } catch (err) {
+        console.error('[AnimeContext] Tenrai search error:', err);
+      } finally {
+        setIsSearchingApi(false);
+      }
+    }, 400);
+
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
+  const toggleTheme = useCallback(() => {
+    setIsDarkMode((prev) => !prev);
+  }, []);
+
+  const clearSearch = useCallback(() => {
+    setSearchQuery('');
+    setSearchResults([]);
+  }, []);
+
+  const toggleGenre = useCallback((genre: string) => {
+    setSelectedGenres((prev) =>
+      prev.includes(genre) ? prev.filter((g) => g !== genre) : [...prev, genre]
+    );
+  }, []);
+
+  const clearGenres = useCallback(() => {
+    setSelectedGenres([]);
+  }, []);
+
+  const clearListFilters = useCallback(() => {
+    setStatusFilter('all');
+    setSelectedGenres([]);
+    setListSearchQuery('');
+    setSortOption('score_desc');
+  }, []);
+
+  // Check if anime is in user's list
+  const isInMyList = useCallback(
+    (id: string) => {
+      return myList.some((item) => item.id === id);
+    },
+    [myList]
+  );
+
+  const getAnimeFromList = useCallback(
+    (id: string) => {
+      return myList.find((item) => item.id === id);
+    },
+    [myList]
+  );
+
+  // Add anime to "Listem" (atomic options support + per-item optimistic rollback)
+  const addToList = useCallback(
+    (
+      anime: AnimeItem,
+      status: AnimeStatus = 'watching',
+      watchedEpisodes = 0,
+      myScore = 8,
+      options?: { isFavorite?: boolean; currentSeason?: number }
+    ) => {
+      const validStatus: AnimeItem['status'] =
+        status === 'all' || status === 'favorites' ? 'watching' : status;
+      const targetEpisodes =
+        validStatus === 'completed' ? anime.episodes : Math.max(0, watchedEpisodes);
+
+      const previousItem = myListRef.current.find((item) => item.id === anime.id);
+      const itemToSave: AnimeItem = {
+        ...anime,
+        status: validStatus,
+        watchedEpisodes: targetEpisodes,
+        currentSeason:
+          options?.currentSeason ?? previousItem?.currentSeason ?? anime.currentSeason ?? 1,
+        myScore,
+        isFavorite:
+          options?.isFavorite ?? previousItem?.isFavorite ?? anime.isFavorite ?? false,
+        updatedAt: new Date().toISOString(),
+      };
+
+      setMyList((prev) => {
+        const existingIndex = prev.findIndex((item) => item.id === anime.id);
+        if (existingIndex >= 0) {
+          const updated = [...prev];
+          updated[existingIndex] = itemToSave;
+          return updated;
+        }
+        return [itemToSave, ...prev];
+      });
+
+      if (!isAuthenticated) {
+        markGuestListDirty();
+        return;
+      }
+
+      const opId = nextOpForAnime(anime.id);
+      setMyListError(null);
+      supabaseAnimeService.upsertUserAnime(itemToSave).catch((err: unknown) => {
+        if (isLatestOpForAnime(anime.id, opId)) {
+          setMyList((prev) =>
+            previousItem
+              ? prev.map((i) => (i.id === anime.id ? previousItem : i))
+              : prev.filter((i) => i.id !== anime.id)
+          );
+        }
+        setMyListError(
+          toFriendlyListError(err, 'Anime listeye kaydedilemedi. Değişiklik geri alındı.')
+        );
+      });
+    },
+    [isAuthenticated, nextOpForAnime, isLatestOpForAnime]
+  );
+
+  // Remove anime from "Listem" (per-item optimistic rollback)
+  const removeFromList = useCallback(
+    (id: string) => {
+      const previousItem = myListRef.current.find((item) => item.id === id);
+      setMyList((prev) => prev.filter((item) => item.id !== id));
+
+      if (!isAuthenticated) {
+        markGuestListDirty();
+        return;
+      }
+
+      const opId = nextOpForAnime(id);
+      setMyListError(null);
+      supabaseAnimeService.removeUserAnime(id).catch((err: unknown) => {
+        if (previousItem && isLatestOpForAnime(id, opId)) {
+          setMyList((prev) =>
+            prev.some((i) => i.id === id) ? prev : [previousItem, ...prev]
+          );
+        }
+        setMyListError(
+          toFriendlyListError(err, 'Anime listeden silinemedi. Değişiklik geri alındı.')
+        );
+      });
+    },
+    [isAuthenticated, nextOpForAnime, isLatestOpForAnime]
+  );
+
+  // Update anime in "Listem" (per-item optimistic rollback)
+  const updateAnime = useCallback(
+    (id: string, updates: Partial<AnimeItem>) => {
+      const previousItem = myListRef.current.find((item) => item.id === id);
+      if (!previousItem) return;
+
+      setMyList((prev) =>
+        prev.map((item) =>
+          item.id === id
+            ? { ...item, ...updates, updatedAt: new Date().toISOString() }
+            : item
+        )
+      );
+
+      if (!isAuthenticated) {
+        markGuestListDirty();
+        return;
+      }
+
+      const opId = nextOpForAnime(id);
+      setMyListError(null);
+      supabaseAnimeService
+        .updateUserTracking(id, {
+          status: updates.status,
+          watchedEpisodes: updates.watchedEpisodes,
+          currentSeason: updates.currentSeason,
+          myScore: updates.myScore,
+          isFavorite: updates.isFavorite,
+        })
+        .catch((err: unknown) => {
+          if (isLatestOpForAnime(id, opId)) {
+            setMyList((prev) =>
+              prev.map((item) => (item.id === id ? previousItem : item))
+            );
+          }
+          setMyListError(
+            toFriendlyListError(err, 'Anime güncellenemedi. Değişiklik geri alındı.')
+          );
+        });
+    },
+    [isAuthenticated, nextOpForAnime, isLatestOpForAnime]
+  );
+
+  // Increment watched episode
+  const incrementWatched = useCallback(
+    (id: string) => {
+      const previousItem = myListRef.current.find((item) => item.id === id);
+      if (!previousItem) return;
+
+      const newWatched =
+        previousItem.episodes > 0
+          ? Math.min(previousItem.episodes, previousItem.watchedEpisodes + 1)
+          : previousItem.watchedEpisodes + 1;
+      const isNowCompleted =
+        previousItem.episodes > 0 && newWatched >= previousItem.episodes;
+      const nextStatus: AnimeItem['status'] = isNowCompleted
+        ? 'completed'
+        : previousItem.status;
+
+      setMyList((prev) =>
+        prev.map((item) =>
+          item.id === id
+            ? {
+                ...item,
+                watchedEpisodes: newWatched,
+                status: nextStatus,
+                updatedAt: new Date().toISOString(),
+              }
+            : item
+        )
+      );
+
+      if (!isAuthenticated) {
+        markGuestListDirty();
+        return;
+      }
+
+      const opId = nextOpForAnime(id);
+      setMyListError(null);
+      supabaseAnimeService
+        .updateUserTracking(id, {
+          watchedEpisodes: newWatched,
+          status: nextStatus,
+        })
+        .catch((err: unknown) => {
+          if (isLatestOpForAnime(id, opId)) {
+            setMyList((prev) =>
+              prev.map((item) => (item.id === id ? previousItem : item))
+            );
+          }
+          setMyListError(
+            toFriendlyListError(err, 'Bölüm bilgisi kaydedilemedi. Değişiklik geri alındı.')
+          );
+        });
+    },
+    [isAuthenticated, nextOpForAnime, isLatestOpForAnime]
+  );
+
+  // Decrement watched episode
+  const decrementWatched = useCallback(
+    (id: string) => {
+      const previousItem = myListRef.current.find((item) => item.id === id);
+      if (!previousItem) return;
+
+      const newWatched = Math.max(0, previousItem.watchedEpisodes - 1);
+      const nextStatus: AnimeItem['status'] =
+        previousItem.status === 'completed' && newWatched < previousItem.episodes
+          ? 'watching'
+          : previousItem.status;
+
+      setMyList((prev) =>
+        prev.map((item) =>
+          item.id === id
+            ? {
+                ...item,
+                watchedEpisodes: newWatched,
+                status: nextStatus,
+                updatedAt: new Date().toISOString(),
+              }
+            : item
+        )
+      );
+
+      if (!isAuthenticated) {
+        markGuestListDirty();
+        return;
+      }
+
+      const opId = nextOpForAnime(id);
+      setMyListError(null);
+      supabaseAnimeService
+        .updateUserTracking(id, {
+          watchedEpisodes: newWatched,
+          status: nextStatus,
+        })
+        .catch((err: unknown) => {
+          if (isLatestOpForAnime(id, opId)) {
+            setMyList((prev) =>
+              prev.map((item) => (item.id === id ? previousItem : item))
+            );
+          }
+          setMyListError(
+            toFriendlyListError(err, 'Bölüm bilgisi kaydedilemedi. Değişiklik geri alındı.')
+          );
+        });
+    },
+    [isAuthenticated, nextOpForAnime, isLatestOpForAnime]
+  );
+
+  // Toggle favorite
+  const toggleFavorite = useCallback(
+    (id: string) => {
+      const previousItem = myListRef.current.find((item) => item.id === id);
+      if (!previousItem) return;
+
+      const nextFavorite = !previousItem.isFavorite;
+      setMyList((prev) =>
+        prev.map((item) =>
+          item.id === id
+            ? { ...item, isFavorite: nextFavorite, updatedAt: new Date().toISOString() }
+            : item
+        )
+      );
+
+      if (!isAuthenticated) {
+        markGuestListDirty();
+        return;
+      }
+
+      const opId = nextOpForAnime(id);
+      setMyListError(null);
+      supabaseAnimeService.toggleFavorite(id, nextFavorite).catch((err: unknown) => {
+        if (isLatestOpForAnime(id, opId)) {
+          setMyList((prev) =>
+            prev.map((item) => (item.id === id ? previousItem : item))
+          );
+        }
+        setMyListError(
+          toFriendlyListError(err, 'Favori durumu kaydedilemedi. Değişiklik geri alındı.')
+        );
+      });
+    },
+    [isAuthenticated, nextOpForAnime, isLatestOpForAnime]
+  );
+
+  const clearMyListError = useCallback(() => {
+    setMyListError(null);
+  }, []);
+
+  const refresh = useCallback(async () => {
+    tenraiApi.clearCache();
+    await loadTenraiCatalog(true);
+  }, [loadTenraiCatalog]);
+
+  const resetData = useCallback(async () => {
+    await loadTenraiCatalog();
+  }, [loadTenraiCatalog]);
+
+  // All genres across catalog and user's list
+  const allGenres = useMemo(() => {
+    const set = new Set<string>();
+    catalogAnimes.forEach((a) => a.genres.forEach((g) => set.add(g)));
+    myList.forEach((a) => a.genres.forEach((g) => set.add(g)));
+    return Array.from(set).sort();
+  }, [catalogAnimes, myList]);
+
+  // Status counts for "Listem"
+  const statusCounts = useMemo(() => {
+    const counts: Record<AnimeStatus, number> = {
+      all: myList.length,
+      watching: 0,
+      completed: 0,
+      plan_to_watch: 0,
+      on_hold: 0,
+      dropped: 0,
+      favorites: 0,
+    };
+    myList.forEach((a) => {
+      if (counts[a.status] !== undefined) {
+        counts[a.status] += 1;
+      }
+      if (a.isFavorite) {
+        counts.favorites += 1;
+      }
+    });
+    return counts;
+  }, [myList]);
+
+  const migrateGuestListToAccount = useCallback(async () => {
+    if (!isAuthenticated || isMigratingGuestList) return;
+
+    setIsMigratingGuestList(true);
+    setMigrationMessage(null);
+
+    try {
+      const guestItems = await readGuestListFromStorage();
+      if (!guestItems || guestItems.length === 0) {
+        setIsMigrationPromptVisible(false);
+        setPendingGuestCount(0);
+        return;
+      }
+
+      // Fetch authoritative account list so existing account entries are NEVER overwritten
+      const accountItems = await supabaseAnimeService.fetchUserAnimeList();
+      const accountIds = new Set(accountItems.map((item) => item.id));
+      const toImport = guestItems.filter((item) => !accountIds.has(item.id));
+
+      const importedItems: AnimeItem[] = [];
+      for (const item of toImport) {
+        const saved = await supabaseAnimeService.upsertUserAnime(item);
+        importedItems.push(saved);
+      }
+
+      // Update UI state keeping existing account items first + newly imported guest items
+      setMyList([...accountItems, ...importedItems]);
+
+      // ONLY clear guest storage after all inserts succeed completely
+      await clearGuestListFromStorage();
+      setIsMigrationPromptVisible(false);
+      setPendingGuestCount(0);
+      setMigrationMessage({
+        type: 'success',
+        text:
+          importedItems.length > 0
+            ? `${importedItems.length} anime hesabına başarıyla aktarıldı.`
+            : 'Misafir listendeki animeler hesabında zaten kayıtlı.',
+      });
+    } catch (err: unknown) {
+      // Guest data is NOT deleted on error
+      setMigrationMessage({
+        type: 'error',
+        text:
+          err instanceof Error
+            ? `Aktarım tamamlanamadı: ${err.message}`
+            : 'Aktarım sırasında bir hata oluştu. Misafir listen korundu.',
+      });
+    } finally {
+      setIsMigratingGuestList(false);
+    }
+  }, [isAuthenticated, isMigratingGuestList]);
+
+  const dismissMigrationPrompt = useCallback(() => {
+    // Keep guest list intact in AsyncStorage when user chooses "Şimdilik Geç"
+    setIsMigrationPromptVisible(false);
+  }, []);
+
+  const clearMigrationMessage = useCallback(() => {
+    setMigrationMessage(null);
+  }, []);
+
+  // Statistics for Profile (deduplicated by anime id, excludes invalid/0 scores)
+  const stats = useMemo<ListStats>(() => {
+    const seenIds = new Set<string>();
+    let totalWatched = 0;
+    let scoreSum = 0;
+    let scoreCount = 0;
+
+    myList.forEach((a) => {
+      if (seenIds.has(a.id)) return;
+      seenIds.add(a.id);
+
+      totalWatched += Math.max(0, a.watchedEpisodes || 0);
+      const effectiveScore =
+        a.myScore && a.myScore > 0 ? a.myScore : a.score > 0 ? a.score : 0;
+      if (effectiveScore > 0 && effectiveScore <= 10) {
+        scoreSum += effectiveScore;
+        scoreCount += 1;
+      }
+    });
+
+    return {
+      total: seenIds.size,
+      watching: statusCounts.watching,
+      completed: statusCounts.completed,
+      planToWatch: statusCounts.plan_to_watch,
+      onHold: statusCounts.on_hold,
+      dropped: statusCounts.dropped,
+      episodesWatched: totalWatched,
+      meanScore: scoreCount > 0 ? Number((scoreSum / scoreCount).toFixed(2)) : 0,
+    };
+  }, [myList, statusCounts]);
+
+  // Generic sorting helper
+  const sortList = useCallback(
+    (list: AnimeItem[]) => {
+      return [...list].sort((a, b) => {
+        switch (sortOption) {
+          case 'score_desc':
+            return b.score - a.score;
+          case 'score_asc':
+            return a.score - b.score;
+          case 'title_asc':
+            return a.title.localeCompare(b.title);
+          case 'title_desc':
+            return b.title.localeCompare(a.title);
+          case 'episodes_desc':
+            return b.episodes - a.episodes;
+          case 'progress_desc': {
+            const progA = a.episodes > 0 ? a.watchedEpisodes / a.episodes : 0;
+            const progB = b.episodes > 0 ? b.watchedEpisodes / b.episodes : 0;
+            return progB - progA;
+          }
+          default:
+            return 0;
+        }
+      });
+    },
+    [sortOption]
+  );
+
+  // Filtered "Listem" (combines status, multi-genre OR filter, name search, and sorting)
+  const filteredMyList = useMemo(() => {
+    const q = listSearchQuery.trim().toLowerCase();
+    const filtered = myList.filter((item) => {
+      if (statusFilter === 'favorites') {
+        if (!item.isFavorite) return false;
+      } else if (statusFilter !== 'all' && item.status !== statusFilter) {
+        return false;
+      }
+      if (
+        selectedGenres.length > 0 &&
+        !item.genres.some((g) => selectedGenres.includes(g))
+      ) {
+        return false;
+      }
+      if (q) {
+        const titleMatch = item.title.toLowerCase().includes(q);
+        const jpMatch = (item.japaneseTitle || '').toLowerCase().includes(q);
+        if (!titleMatch && !jpMatch) return false;
+      }
+      return true;
+    });
+    return sortList(filtered);
+  }, [myList, statusFilter, selectedGenres, listSearchQuery, sortList]);
+
+  // Filtered Catalog for "Home" (combines multi-genre OR filter and sorting)
+  const filteredCatalog = useMemo(() => {
+    const filtered = catalogAnimes.filter((item) => {
+      if (
+        selectedGenres.length > 0 &&
+        !item.genres.some((g) => selectedGenres.includes(g))
+      ) {
+        return false;
+      }
+      return true;
+    });
+    return sortList(filtered);
+  }, [catalogAnimes, selectedGenres, sortList]);
+
+  const value = {
+    myList,
+    filteredMyList,
+    catalogAnimes,
+    filteredCatalog,
+    searchResults,
+    searchQuery,
+    isSearchingApi,
+    isLoadingCatalog,
+    isLoadingMoreCatalog,
+    hasMoreCatalog,
+    catalogError,
+    isLoadingMyList,
+    myListError,
+    statusFilter,
+    sortOption,
+    selectedGenres,
+    listSearchQuery,
+    allGenres,
+    stats,
+    statusCounts,
+    isDarkMode,
+    toggleTheme,
+    setStatusFilter,
+    setSortOption,
+    setSearchQuery,
+    clearSearch,
+    toggleGenre,
+    clearGenres,
+    setListSearchQuery,
+    clearListFilters,
+    isInMyList,
+    getAnimeFromList,
+    addToList,
+    removeFromList: removeFromList,
+    updateAnime,
+    incrementWatched,
+    decrementWatched,
+    toggleFavorite,
+    clearMyListError,
+    isMigrationPromptVisible,
+    pendingGuestCount,
+    isMigratingGuestList,
+    migrationMessage,
+    migrateGuestListToAccount,
+    dismissMigrationPrompt,
+    clearMigrationMessage,
+    refresh,
+    loadMoreCatalog,
+    resetData,
+  };
+
+  return <AnimeContext.Provider value={value}>{children}</AnimeContext.Provider>;
+};
+
+export const useAnime = (): AnimeContextType => {
+  const context = useContext(AnimeContext);
+  if (!context) {
+    throw new Error('useAnime must be used within an AnimeProvider');
+  }
+  return context;
+};
