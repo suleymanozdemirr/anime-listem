@@ -440,6 +440,7 @@ export const AnimeDetailModal: React.FC<AnimeDetailModalProps> = ({
                 </View>
 
                 <Pressable
+                  hitSlop={6}
                   style={({ pressed }) => [
                     styles.stepperCircleBtn,
                     { backgroundColor: elementBg },
