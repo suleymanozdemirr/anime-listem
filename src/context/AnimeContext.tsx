@@ -224,7 +224,7 @@ export const AnimeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [listSearchQuery, setListSearchQuery] = useState<string>('');
   const [isDarkMode, setIsDarkMode] = useState<boolean>(true);
 
-  // Load Catalog from Jikan API
+  // Load Catalog from Tenrai API
   const loadTenraiCatalog = useCallback(async (forceRefresh = false) => {
     setIsLoadingCatalog(true);
     setCatalogError(null);
@@ -286,8 +286,8 @@ export const AnimeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         });
       }
     } catch (err: unknown) {
-      console.error('[AnimeContext] Error loading Jikan catalog:', err);
-      setCatalogError('Jikan API bağlantısı sağlanamadı. Lütfen internet bağlantınızı kontrol edin.');
+      console.error('[AnimeContext] Error loading Tenrai catalog:', err);
+      setCatalogError('Tenrai API bağlantısı sağlanamadı. Lütfen internet bağlantınızı kontrol edin.');
     } finally {
       setIsLoadingCatalog(false);
     }

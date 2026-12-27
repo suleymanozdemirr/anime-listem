@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   View,
   Text,
@@ -106,7 +106,7 @@ function AnimeDashboardContent() {
     setCurrentTab('profile');
   }, []);
 
-  const listHeaderElement = useMemo(
+  const renderListHeader = useCallback(
     () => (
       <View>
         {/* Top Bar with app icon, theme switcher, and avatar */}
@@ -324,7 +324,7 @@ function AnimeDashboardContent() {
             data={displayData}
             keyExtractor={keyExtractor}
             numColumns={currentTab === 'favorites' ? 1 : 2}
-            ListHeaderComponent={listHeaderElement}
+            ListHeaderComponent={renderListHeader}
             ListEmptyComponent={renderEmptyState}
             ListFooterComponent={renderFooter}
             contentContainerStyle={[

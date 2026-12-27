@@ -264,6 +264,8 @@ export const ListsHeader: React.FC<ListsHeaderProps> = ({
                           placeholder="Liste içinde ara..."
                           placeholderTextColor={subTextColor}
                           style={[styles.searchInput, { color: textColor }]}
+                          autoCapitalize="none"
+                          autoCorrect={false}
                           returnKeyType="search"
                         />
                         {listSearchQuery.length > 0 && (

@@ -6,7 +6,6 @@ import {
 } from '@/types/anime';
 
 const TENRAI_BASE_URL = 'https://api.tenrai.org/v1';
-const FALLBACK_BASE_URL = 'https://api.jikan.moe/v4';
 const REQUEST_TIMEOUT_MS = 9000;
 const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
 const MIN_REQUEST_INTERVAL_MS = 300; // Rate-limit spacing
@@ -101,7 +100,7 @@ export interface TenraiAnimeResponse {
 
 /**
  * Fetch from Tenrai API v1 with TTL cache, in-flight deduplication,
- * rate-limit spacing, 429 retry, timeout, and Jikan v4 fallback.
+ * rate-limit spacing, 429 retry, and timeout.
  */
 async function fetchFromApi<T>(path: string, forceRefresh = false): Promise<T> {
   if (!forceRefresh) {
@@ -134,10 +133,10 @@ async function fetchFromApi<T>(path: string, forceRefresh = false): Promise<T> {
 
   const requestPromise = (async (): Promise<T> => {
     const urlTenrai = `${TENRAI_BASE_URL}${path}`;
-    const urlFallback = `${FALLBACK_BASE_URL}${path}`;
 
+    let res: Response;
     try {
-      let res = await fetchWithTimeout(urlTenrai);
+      res = await fetchWithTimeout(urlTenrai);
       if (res.status === 429) {
         const retryAfterSec = Number(res.headers.get('Retry-After')) || 1;
         await new Promise((r) =>
@@ -145,34 +144,25 @@ async function fetchFromApi<T>(path: string, forceRefresh = false): Promise<T> {
         );
         res = await fetchWithTimeout(urlTenrai);
       }
-
-      if (res.ok) {
-        const json = (await res.json()) as T;
-        responseCache.set(path, {
-          data: json,
-          expiresAt: Date.now() + CACHE_TTL_MS,
-        });
-        return json;
+    } catch (err: unknown) {
+      if (err instanceof Error && err.name === 'AbortError') {
+        throw new Error('Tenrai API isteği zaman aşımına uğradı.');
       }
-
-      console.warn(`[Tenrai API] Status ${res.status} on ${path}, trying fallback...`);
-    } catch (err) {
-      console.warn(`[Tenrai API] Network error on ${path}, trying fallback:`, err);
+      throw new Error('Tenrai API bağlantısı kurulamadı.');
     }
 
-    const fallbackRes = await fetchWithTimeout(urlFallback);
-    if (!fallbackRes.ok) {
+    if (!res.ok) {
       throw new Error(
-        `API hatası (${fallbackRes.status}): ${fallbackRes.statusText || 'Sunucu yanıt vermedi'}`
+        `Tenrai API hatası (${res.status}): ${res.statusText || 'Sunucu yanıt vermedi'}`
       );
     }
 
-    const fallbackJson = (await fallbackRes.json()) as T;
+    const json = (await res.json()) as T;
     responseCache.set(path, {
-      data: fallbackJson,
+      data: json,
       expiresAt: Date.now() + CACHE_TTL_MS,
     });
-    return fallbackJson;
+    return json;
   })().finally(() => {
     inFlightRequests.delete(path);
   });
@@ -221,10 +211,16 @@ export function mapTenraiToCatalogItem(item: TenraiAnimeItem): AnimeCatalogItem 
     ? item.genres.map((g) => g?.name).filter((name): name is string => Boolean(name))
     : [];
 
+  const rawTitle = (item.title || '').trim() || 'İsimsiz Anime';
+  const rawEnglish = (item.title_english || '').trim();
+  const englishTitle =
+    rawEnglish && rawEnglish !== rawTitle ? rawEnglish : undefined;
+
   return {
     id: String(item.mal_id),
-    title: item.title_english || item.title || 'İsimsiz Anime',
-    japaneseTitle: item.title_japanese || item.title || '',
+    title: rawTitle,
+    englishTitle,
+    japaneseTitle: item.title_japanese || '',
     image: imageUrl,
     score: typeof item.score === 'number' ? Number(item.score.toFixed(2)) : 0,
     episodes: totalEpisodes,
@@ -255,6 +251,10 @@ export function mapTenraiToAnimeItem(
   });
 }
 
+export function normalizeSearchQuery(query: string): string {
+  return query.replace(/ı/g, 'i').replace(/İ/g, 'I').trim();
+}
+
 export const tenraiApi = {
   clearCache(): void {
     responseCache.clear();
@@ -282,8 +282,9 @@ export const tenraiApi = {
    * Searches anime by query keyword on Tenrai API v1
    */
   async searchAnime(query: string, page = 1): Promise<AnimeItem[]> {
-    if (!query.trim()) return [];
-    const encoded = encodeURIComponent(query.trim());
+    const normalized = normalizeSearchQuery(query);
+    if (!normalized) return [];
+    const encoded = encodeURIComponent(normalized);
     const response = await fetchFromApi<TenraiAnimeResponse>(
       `/anime?q=${encoded}&page=${page}&limit=24&sfw=true&order_by=score&sort=desc`
     );
@@ -300,7 +301,7 @@ export const tenraiApi = {
     genreIds?: number[];
     page?: number;
   }): Promise<{ items: AnimeItem[]; hasNextPage: boolean }> {
-    const trimmed = (params.query ?? '').trim();
+    const trimmed = normalizeSearchQuery(params.query ?? '');
     const genreIds = params.genreIds ?? [];
     const page = params.page ?? 1;
 
@@ -360,7 +361,7 @@ export const tenraiApi = {
     query?: string;
     genreIds?: number[];
   }): Promise<AnimeItem | null> {
-    const trimmed = (params.query ?? '').trim();
+    const trimmed = normalizeSearchQuery(params.query ?? '');
     const genreIds = params.genreIds ?? [];
 
     if (trimmed.length < 3 && genreIds.length === 0) {

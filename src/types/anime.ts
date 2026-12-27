@@ -17,10 +17,11 @@ export type SortOption =
   | 'episodes_desc'
   | 'progress_desc';
 
-/** Catalog metadata fetched from Jikan API (never holds user tracking state). */
+/** Catalog metadata fetched from Tenrai API (never holds user tracking state). */
 export interface AnimeCatalogItem {
   id: string;
   title: string;
+  englishTitle?: string;
   japaneseTitle?: string;
   image: string;
   score: number;
@@ -48,7 +49,7 @@ export interface UserAnimeTracking {
 export interface AnimeItem extends AnimeCatalogItem, UserAnimeTracking { }
 
 /**
- * Merges fresh Jikan catalog metadata with existing user tracking fields
+ * Merges fresh Tenrai catalog metadata with existing user tracking fields
  * so API refreshes never overwrite watchedEpisodes, currentSeason, myScore, status, or isFavorite.
  */
 export function mergeCatalogWithUserTracking(

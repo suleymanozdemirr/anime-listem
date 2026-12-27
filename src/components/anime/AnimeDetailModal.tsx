@@ -268,7 +268,12 @@ export const AnimeDetailModal: React.FC<AnimeDetailModalProps> = ({
                 <Text style={[styles.title, { color: textColor }]} numberOfLines={2}>
                   {anime.title}
                 </Text>
-                {anime.japaneseTitle && (
+                {anime.englishTitle && anime.englishTitle !== anime.title && (
+                  <Text style={[styles.jpTitle, { color: subColor }]} numberOfLines={1}>
+                    {anime.englishTitle}
+                  </Text>
+                )}
+                {anime.japaneseTitle && anime.japaneseTitle !== anime.title && (
                   <Text style={[styles.jpTitle, { color: subColor }]} numberOfLines={1}>
                     {anime.japaneseTitle}
                   </Text>

@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, memo } from 'react';
 import {
   View,
   TextInput,
@@ -109,7 +109,7 @@ interface SearchBarProps {
   autoFocus?: boolean;
 }
 
-export const SearchBar: React.FC<SearchBarProps> = ({
+const SearchBarComponent: React.FC<SearchBarProps> = ({
   placeholder = 'Anime adı yazın (en az 3 harf)...',
   autoFocus = false,
 }) => {
@@ -316,6 +316,8 @@ export const SearchBar: React.FC<SearchBarProps> = ({
     </View>
   );
 };
+
+export const SearchBar = memo(SearchBarComponent);
 
 const styles = StyleSheet.create({
   container: {
