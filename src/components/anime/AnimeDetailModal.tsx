@@ -7,6 +7,8 @@ import {
   StyleSheet,
   Pressable,
   ScrollView,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { Image } from 'expo-image';
 import { AnimeItem, computeEpisodeProgress } from '@/types/anime';
@@ -54,6 +56,9 @@ export const AnimeDetailModal: React.FC<AnimeDetailModalProps> = ({
   const [status, setStatus] = useState<AnimeItem['status']>('watching');
   const [myScore, setMyScore] = useState<number>(0);
   const [saveSuccessMsg, setSaveSuccessMsg] = useState<string | null>(null);
+  const [isSavingEpisode, setIsSavingEpisode] = useState(false);
+  const [episodeSavedNotice, setEpisodeSavedNotice] = useState(false);
+  const [episodeSaveError, setEpisodeSaveError] = useState<string | null>(null);
 
   const inList = anime ? isInMyList(anime.id) : false;
 
@@ -73,6 +78,9 @@ export const AnimeDetailModal: React.FC<AnimeDetailModalProps> = ({
         setMyScore(anime.myScore ?? 0);
       }
       setSaveSuccessMsg(null);
+      setIsSavingEpisode(false);
+      setEpisodeSavedNotice(false);
+      setEpisodeSaveError(null);
     }
   }, [anime, getAnimeFromList]);
 
@@ -84,28 +92,69 @@ export const AnimeDetailModal: React.FC<AnimeDetailModalProps> = ({
   const elementBg = isDarkMode ? '#24272D' : '#F4F4F5';
   const borderCol = isDarkMode ? '#33373E' : '#E4E4E7';
 
-  const applyWatchedChange = (targetRaw: number) => {
-    const baseStatus = inList ? status : 'plan_to_watch';
-    const { watchedEpisodes: nextWatched, status: nextStatus } =
-      computeEpisodeProgress(baseStatus, watched, targetRaw, anime.episodes);
+  const trimmedDraft = episodeInput.trim();
+  const isNumericDraft = /^\d+$/.test(trimmedDraft);
+  const parsedDraft = isNumericDraft ? parseInt(trimmedDraft, 10) : NaN;
+  const exceedsTotal =
+    isNumericDraft && anime.episodes > 0 && parsedDraft > anime.episodes;
+  const isDraftValid = isNumericDraft && !exceedsTotal;
+  const hasEpisodeChanged = isDraftValid && parsedDraft !== watched;
 
-    setWatched(nextWatched);
-    setEpisodeInput(String(nextWatched));
-    setStatus(nextStatus);
-
-    if (inList) {
-      updateAnime(anime.id, { watchedEpisodes: nextWatched, status: nextStatus });
-    } else if (nextWatched > 0) {
-      addToList(anime, nextStatus, nextWatched, myScore, {
-        currentSeason: Math.max(1, anime.currentSeason ?? 1),
-      });
-    }
+  const handleDraftDelta = (delta: number) => {
+    if (isSavingEpisode) return;
+    const base = isNumericDraft ? parsedDraft : watched;
+    const next =
+      anime.episodes > 0
+        ? Math.min(anime.episodes, Math.max(0, base + delta))
+        : Math.max(0, base + delta);
+    setEpisodeInput(String(next));
+    setEpisodeSavedNotice(false);
+    setEpisodeSaveError(null);
   };
 
-  const handleEpisodeInputCommit = () => {
-    const digits = episodeInput.replace(/[^0-9]/g, '');
-    const parsed = digits.length > 0 ? parseInt(digits, 10) : 0;
-    applyWatchedChange(parsed);
+  const handleEpisodeInputChange = (txt: string) => {
+    const cleaned = txt.replace(/[^0-9]/g, '');
+    setEpisodeInput(cleaned);
+    setEpisodeSavedNotice(false);
+    setEpisodeSaveError(null);
+  };
+
+  const handleSaveEpisode = async () => {
+    if (isSavingEpisode || !hasEpisodeChanged) return;
+
+    const baseStatus = inList ? status : 'plan_to_watch';
+    const { watchedEpisodes: nextWatched, status: nextStatus } =
+      computeEpisodeProgress(baseStatus, watched, parsedDraft, anime.episodes);
+
+    setIsSavingEpisode(true);
+    setEpisodeSaveError(null);
+    setEpisodeSavedNotice(false);
+
+    try {
+      const result = inList
+        ? await updateAnime(anime.id, {
+            watchedEpisodes: nextWatched,
+            status: nextStatus,
+          })
+        : await addToList(anime, nextStatus, nextWatched, myScore, {
+            currentSeason: Math.max(1, anime.currentSeason ?? 1),
+          });
+
+      if (!result.ok) {
+        setEpisodeSaveError(
+          result.error || 'Bölüm bilgisi kaydedilemedi. Lütfen tekrar deneyin.'
+        );
+        return;
+      }
+
+      setWatched(nextWatched);
+      setEpisodeInput(String(nextWatched));
+      setStatus(nextStatus);
+      setEpisodeSavedNotice(true);
+      setTimeout(() => setEpisodeSavedNotice(false), 2500);
+    } finally {
+      setIsSavingEpisode(false);
+    }
   };
 
   // Status button press
@@ -167,7 +216,9 @@ export const AnimeDetailModal: React.FC<AnimeDetailModalProps> = ({
       animationType="slide"
       transparent
       onRequestClose={onClose}>
-      <View style={styles.modalBackdrop}>
+      <KeyboardAvoidingView
+        style={styles.modalBackdrop}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <View style={[styles.modalSheet, { backgroundColor: bgModal }]}>
           {/* Top Bar with Close & Favorite */}
           <View style={styles.topBar}>
@@ -203,6 +254,7 @@ export const AnimeDetailModal: React.FC<AnimeDetailModalProps> = ({
 
           <ScrollView
             contentContainerStyle={styles.scrollContent}
+            keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}>
             {/* Poster & Header Info */}
             <View style={styles.headerRow}>
@@ -325,7 +377,7 @@ export const AnimeDetailModal: React.FC<AnimeDetailModalProps> = ({
                 )}
               </View>
 
-              {/* Progress Bar (only when total episodes known) */}
+              {/* Progress Bar (reflects saved watched count only when total is known) */}
               {anime.episodes > 0 && (
                 <View style={styles.progressTrack}>
                   <View
@@ -340,61 +392,103 @@ export const AnimeDetailModal: React.FC<AnimeDetailModalProps> = ({
                 </View>
               )}
 
-              {/* Large Centered Episode Input / Total */}
-              <View style={styles.episodeCenterRow}>
-                <TextInput
-                  value={episodeInput}
-                  onChangeText={(txt) => setEpisodeInput(txt.replace(/[^0-9]/g, ''))}
-                  onEndEditing={handleEpisodeInputCommit}
-                  onSubmitEditing={handleEpisodeInputCommit}
-                  keyboardType="number-pad"
-                  returnKeyType="done"
-                  selectTextOnFocus
-                  maxLength={5}
-                  style={[
-                    styles.episodeInput,
-                    { color: textColor, backgroundColor: bgModal, borderColor: borderCol },
-                  ]}
-                  accessibilityLabel="İzlenen bölüm sayısı"
-                />
-                <Text style={[styles.episodeSlash, { color: subColor }]}>/</Text>
-                <Text style={[styles.totalCountLarge, { color: subColor }]}>
-                  {anime.episodes > 0 ? anime.episodes : '??'}
-                </Text>
-              </View>
-
-              {/* Quick Stepper Buttons: -1, +1, +5, +10 */}
-              <View style={styles.quickButtonsRow}>
+              {/* Single Row: [-] [input] / total [+] */}
+              <View style={styles.episodeStepperRow}>
                 <Pressable
                   style={({ pressed }) => [
-                    styles.quickDeltaBtn,
+                    styles.stepperCircleBtn,
                     { backgroundColor: bgModal, borderColor: borderCol },
-                    watched <= 0 && styles.quickDeltaDisabled,
+                    (isSavingEpisode || (isNumericDraft ? parsedDraft <= 0 : watched <= 0)) &&
+                      styles.quickDeltaDisabled,
                     pressed && styles.pressed,
                   ]}
-                  onPress={() => applyWatchedChange(watched - 1)}
-                  disabled={watched <= 0}>
-                  <Text style={[styles.quickDeltaText, { color: textColor }]}>-1</Text>
+                  onPress={() => handleDraftDelta(-1)}
+                  disabled={
+                    isSavingEpisode || (isNumericDraft ? parsedDraft <= 0 : watched <= 0)
+                  }
+                  accessibilityRole="button"
+                  accessibilityLabel="Bölüm azalt">
+                  <Text style={[styles.stepperCircleText, { color: textColor }]}>−</Text>
                 </Pressable>
 
-                {[1, 5, 10].map((delta) => {
-                  const isAtMax = anime.episodes > 0 && watched >= anime.episodes;
-                  return (
-                    <Pressable
-                      key={delta}
-                      style={({ pressed }) => [
-                        styles.quickDeltaBtn,
-                        styles.quickDeltaPrimary,
-                        isAtMax && styles.quickDeltaDisabled,
-                        pressed && styles.pressed,
-                      ]}
-                      onPress={() => applyWatchedChange(watched + delta)}
-                      disabled={isAtMax}>
-                      <Text style={styles.quickDeltaPrimaryText}>+{delta}</Text>
-                    </Pressable>
-                  );
-                })}
+                <View style={styles.episodeCenterGroup}>
+                  <TextInput
+                    value={episodeInput}
+                    onChangeText={handleEpisodeInputChange}
+                    keyboardType="number-pad"
+                    returnKeyType="done"
+                    selectTextOnFocus
+                    maxLength={5}
+                    editable={!isSavingEpisode}
+                    style={[
+                      styles.episodeInput,
+                      {
+                        color: textColor,
+                        backgroundColor: bgModal,
+                        borderColor: exceedsTotal ? '#EF4444' : borderCol,
+                      },
+                    ]}
+                    accessibilityLabel="İzlenen bölüm sayısı"
+                  />
+                  <Text style={[styles.episodeSlash, { color: subColor }]}>/</Text>
+                  <Text style={[styles.totalCountLarge, { color: subColor }]}>
+                    {anime.episodes > 0 ? anime.episodes : '??'}
+                  </Text>
+                </View>
+
+                <Pressable
+                  style={({ pressed }) => [
+                    styles.stepperCircleBtn,
+                    { backgroundColor: bgModal, borderColor: borderCol },
+                    (isSavingEpisode ||
+                      (anime.episodes > 0 && isNumericDraft && parsedDraft >= anime.episodes)) &&
+                      styles.quickDeltaDisabled,
+                    pressed && styles.pressed,
+                  ]}
+                  onPress={() => handleDraftDelta(1)}
+                  disabled={
+                    isSavingEpisode ||
+                    (anime.episodes > 0 && isNumericDraft && parsedDraft >= anime.episodes)
+                  }
+                  accessibilityRole="button"
+                  accessibilityLabel="Bölüm artır">
+                  <Text style={[styles.stepperCircleText, { color: textColor }]}>+</Text>
+                </Pressable>
               </View>
+
+              {exceedsTotal && (
+                <Text style={styles.episodeErrorText}>
+                  En fazla {anime.episodes} bölüm girebilirsiniz.
+                </Text>
+              )}
+
+              {episodeSaveError && !exceedsTotal && (
+                <Text style={styles.episodeErrorText}>{episodeSaveError}</Text>
+              )}
+
+              <Pressable
+                style={({ pressed }) => [
+                  styles.saveEpisodeBtn,
+                  episodeSavedNotice && styles.saveEpisodeBtnSaved,
+                  (!hasEpisodeChanged || isSavingEpisode) &&
+                    !episodeSavedNotice &&
+                    styles.saveEpisodeBtnDisabled,
+                  pressed && hasEpisodeChanged && !isSavingEpisode && styles.pressed,
+                ]}
+                onPress={handleSaveEpisode}
+                disabled={!hasEpisodeChanged || isSavingEpisode}>
+                <Text
+                  style={[
+                    styles.saveEpisodeBtnText,
+                    episodeSavedNotice && styles.saveEpisodeBtnSavedText,
+                  ]}>
+                  {isSavingEpisode
+                    ? 'Kaydediliyor...'
+                    : episodeSavedNotice
+                      ? 'Kaydedildi ✓'
+                      : 'Kaydet'}
+                </Text>
+              </Pressable>
             </View>
 
             {/* My Score Rating (1 - 10) */}
@@ -479,7 +573,7 @@ export const AnimeDetailModal: React.FC<AnimeDetailModalProps> = ({
             )}
           </ScrollView>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 };
@@ -634,60 +728,78 @@ const styles = StyleSheet.create({
     height: '100%',
     borderRadius: 3,
   },
-  episodeCenterRow: {
+  episodeStepperRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
+    justifyContent: 'space-between',
     marginVertical: 8,
   },
-  episodeInput: {
-    minWidth: 72,
-    height: 46,
+  stepperCircleBtn: {
+    width: 42,
+    height: 42,
     borderRadius: 12,
     borderWidth: 1,
-    fontSize: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepperCircleText: {
+    fontSize: 20,
+    fontWeight: '700',
+  },
+  episodeCenterGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  episodeInput: {
+    minWidth: 68,
+    height: 44,
+    borderRadius: 12,
+    borderWidth: 1,
+    fontSize: 22,
     fontWeight: '800',
     textAlign: 'center',
     paddingHorizontal: 10,
   },
   episodeSlash: {
-    fontSize: 22,
+    fontSize: 20,
     fontWeight: '600',
   },
   totalCountLarge: {
-    fontSize: 22,
+    fontSize: 20,
     fontWeight: '700',
-  },
-  quickButtonsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginTop: 4,
-  },
-  quickDeltaBtn: {
-    flex: 1,
-    height: 38,
-    borderRadius: 10,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  quickDeltaPrimary: {
-    backgroundColor: '#FFBE1A',
-    borderColor: '#FFBE1A',
   },
   quickDeltaDisabled: {
     opacity: 0.4,
   },
-  quickDeltaText: {
-    fontSize: 14,
-    fontWeight: '800',
+  episodeErrorText: {
+    color: '#F87171',
+    fontSize: 12.5,
+    fontWeight: '600',
+    textAlign: 'center',
+    marginTop: 4,
   },
-  quickDeltaPrimaryText: {
+  saveEpisodeBtn: {
+    marginTop: 10,
+    height: 42,
+    borderRadius: 11,
+    backgroundColor: '#FFBE1A',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  saveEpisodeBtnDisabled: {
+    opacity: 0.45,
+  },
+  saveEpisodeBtnSaved: {
+    backgroundColor: '#10B981',
+  },
+  saveEpisodeBtnText: {
     fontSize: 14,
     fontWeight: '800',
     color: '#18181B',
+  },
+  saveEpisodeBtnSavedText: {
+    color: '#FFFFFF',
   },
   statusChipsContainer: {
     flexDirection: 'row',

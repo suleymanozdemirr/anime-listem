@@ -135,9 +135,12 @@ interface AnimeContextType {
     watchedEpisodes?: number,
     myScore?: number,
     options?: { isFavorite?: boolean; currentSeason?: number }
-  ) => void;
+  ) => Promise<{ ok: boolean; error?: string }>;
   removeFromList: (id: string) => void;
-  updateAnime: (id: string, updates: Partial<AnimeItem>) => void;
+  updateAnime: (
+    id: string,
+    updates: Partial<AnimeItem>
+  ) => Promise<{ ok: boolean; error?: string }>;
   incrementWatched: (id: string) => void;
   decrementWatched: (id: string) => void;
   toggleFavorite: (id: string) => void;
@@ -460,13 +463,13 @@ export const AnimeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   // Add anime to "Listem" (atomic options support + per-item optimistic rollback)
   const addToList = useCallback(
-    (
+    async (
       anime: AnimeItem,
       status: AnimeStatus = 'watching',
       watchedEpisodes = 0,
       myScore = 8,
       options?: { isFavorite?: boolean; currentSeason?: number }
-    ) => {
+    ): Promise<{ ok: boolean; error?: string }> => {
       const validStatus: AnimeItem['status'] =
         status === 'all' || status === 'favorites' ? 'watching' : status;
       const initialRaw =
@@ -503,12 +506,15 @@ export const AnimeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
       if (!isAuthenticated) {
         markGuestListDirty();
-        return;
+        return { ok: true };
       }
 
       const opId = nextOpForAnime(anime.id);
       setMyListError(null);
-      supabaseAnimeService.upsertUserAnime(itemToSave).catch((err: unknown) => {
+      try {
+        await supabaseAnimeService.upsertUserAnime(itemToSave);
+        return { ok: true };
+      } catch (err: unknown) {
         if (isLatestOpForAnime(anime.id, opId)) {
           setMyList((prev) =>
             previousItem
@@ -516,10 +522,13 @@ export const AnimeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
               : prev.filter((i) => i.id !== anime.id)
           );
         }
-        setMyListError(
-          toFriendlyListError(err, 'Anime listeye kaydedilemedi. Değişiklik geri alındı.')
+        const friendly = toFriendlyListError(
+          err,
+          'Anime listeye kaydedilemedi. Değişiklik geri alındı.'
         );
-      });
+        setMyListError(friendly);
+        return { ok: false, error: friendly };
+      }
     },
     [isAuthenticated, nextOpForAnime, isLatestOpForAnime]
   );
@@ -553,9 +562,12 @@ export const AnimeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   // Update anime in "Listem" (per-item optimistic rollback)
   const updateAnime = useCallback(
-    (id: string, updates: Partial<AnimeItem>) => {
+    async (
+      id: string,
+      updates: Partial<AnimeItem>
+    ): Promise<{ ok: boolean; error?: string }> => {
       const previousItem = myListRef.current.find((item) => item.id === id);
-      if (!previousItem) return;
+      if (!previousItem) return { ok: false, error: 'Anime listede bulunamadı.' };
 
       const resolvedUpdates: Partial<AnimeItem> = { ...updates };
       if (updates.watchedEpisodes !== undefined) {
@@ -585,29 +597,33 @@ export const AnimeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
       if (!isAuthenticated) {
         markGuestListDirty();
-        return;
+        return { ok: true };
       }
 
       const opId = nextOpForAnime(id);
       setMyListError(null);
-      supabaseAnimeService
-        .updateUserTracking(id, {
+      try {
+        await supabaseAnimeService.updateUserTracking(id, {
           status: resolvedUpdates.status,
           watchedEpisodes: resolvedUpdates.watchedEpisodes,
           currentSeason: resolvedUpdates.currentSeason,
           myScore: resolvedUpdates.myScore,
           isFavorite: resolvedUpdates.isFavorite,
-        })
-        .catch((err: unknown) => {
-          if (isLatestOpForAnime(id, opId)) {
-            setMyList((prev) =>
-              prev.map((item) => (item.id === id ? previousItem : item))
-            );
-          }
-          setMyListError(
-            toFriendlyListError(err, 'Anime güncellenemedi. Değişiklik geri alındı.')
-          );
         });
+        return { ok: true };
+      } catch (err: unknown) {
+        if (isLatestOpForAnime(id, opId)) {
+          setMyList((prev) =>
+            prev.map((item) => (item.id === id ? previousItem : item))
+          );
+        }
+        const friendly = toFriendlyListError(
+          err,
+          'Anime güncellenemedi. Değişiklik geri alındı.'
+        );
+        setMyListError(friendly);
+        return { ok: false, error: friendly };
+      }
     },
     [isAuthenticated, nextOpForAnime, isLatestOpForAnime]
   );
