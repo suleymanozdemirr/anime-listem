@@ -1,56 +1,152 @@
-# Welcome to your Expo app 👋
+# Anime Listem 📱✨
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+**Anime Listem**, anime severlerin popüler serileri keşfedebileceği, kişisel izleme listelerini ve favorilerini yönetebileceği, bölüm ilerlemelerini ve puanlarını takip edebileceği **Expo / React Native** tabanlı modern bir mobil uygulamadır.
 
-## Get started
+---
 
-1. Install dependencies
+## 🚀 Öne Çıkan Özellikler
 
-   ```bash
-   npm install
-   ```
+### 🏠 Keşfet (Ana Sayfa)
+- **Canlı Katalog:** Tenrai API (ve otomatik Jikan v4 fallback) üzerinden popüler anime verilerini dinamik olarak çeker.
+- **2 Sütunlu Poster Grid:** Poster görselleri, puan rozetleri, favori işaretleri ve izleme ilerleme çubukları.
+- **Sayfalama (Pagination) & Yenileme:** Aşağı kaydırdıkça yeni sayfaları otomatik yükler (`onEndReached`), aşağı çekerek yenileme (`RefreshControl`) destekler.
 
-2. Start the app
+### ❤️ Favoriler & Kişisel Liste (MAL Tarzı Liste Görünümü)
+- **Yatay Kategori Sekmeleri:** `All`, `Watching`, `Completed`, `On Hold`, `Dropped`, `Plan to Watch` ve `Favorites` sekmeleri arasında alt gösterge çizgili akıcı geçiş.
+- **Dinamik Özet & Kontrol Çubuğu:** Seçili kategoriye göre anlık hesaplanan toplam kayıt sayısı (`X Entries`), istatistik ikonu ve filtreleme/sıralama butonu.
+- **Detaylı Liste Satırları:**
+  - Orantılı kapak posteri (yükleme ve hata durumu yer tutucuları ile).
+  - Anime adı, format, yayın yılı/sezonu (`TV · 2017 fall`) ve `Airing` / durum etiketi.
+  - Duruma göre renklenen yatay izleme ilerleme çubuğu (`Watching` yeşil, `Completed` mavi, `On Hold` amber, `Dropped` kırmızı, `Plan to Watch` gri).
+  - Yıldız puanı, tek dokunuşla favori ekleme/çıkarma ve `izlenen / toplam ep` (`?? ep` desteğiyle) bilgisi.
+  - Hızlı düzenleme butonu ve tamamlanmamış seriler için tek tıkla `+1` bölüm artırma butonu.
 
-   ```bash
-   npx expo start
-   ```
+### 🎛️ Çok Kriterli Filtreleme ve Sıralama Paneli
+- Liste içi anime adına göre anlık arama (İngilizce ve Japonca başlık desteği).
+- İzlenme durumuna, yayın yılına ve anime türüne göre birbirleriyle uyumlu filtreleme.
+- Puan, ad (A-Z / Z-A), bölüm sayısı ve ilerleme oranına göre artan/azalan sıralama.
 
-In the output, you'll find options to open the app in a
+### 📝 Anime Detay & Takip Modalı
+- İzlenen bölüm sayısını artırma/azaltma, izleme durumunu değiştirme, kişisel puan verme (1-10), favoriye ekleme/çıkarma ve listeden kaldırma işlemleri.
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+### 👤 Profil & İstatistikler
+- Toplam seri sayısı, izlenen toplam bölüm, tahmini harcanan gün, ortalama puan ve liste durumu dağılım çubukları.
 
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
+### 🎨 Arayüz & Tema
+- **Dark Theme Ağırlıklı Tasarım:** Siyah/koyu gri zemin üzerinde mavi ve mor vurgu renkleri; tek dokunuşla **Dark Mode / Light Mode** geçişi.
+- **İki Parçalı Yüzen Alt Navigasyon (Split-Pill Dock):** Solda bağımsız `Home` dairesi, sağda `Favori` (dinamik sayaç rozetli) ve `Profil` sekmeleri.
+- **Özel Vektörel İkonlar:** Harici ikon fontu gerektirmeyen, saf React Native bileşenleriyle çizilmiş cross-platform ikon seti.
 
-## Get a fresh project
+---
 
-When you're ready, run:
+## 🛠️ Kullanılan Teknolojiler
 
-```bash
-npm run reset-project
+- **Framework:** [Expo](https://expo.dev/) (SDK 58) & React Native `0.88.1`
+- **Dil:** TypeScript `~6.0.3`
+- **UI & Navigasyon:** React `19.3.0`, Expo Router (`~58.0.33`), `react-native-safe-area-context`
+- **Görsel Yönetimi:** `expo-image`
+- **Derleyici:** React Compiler (`reactCompiler: true`) & Typed Routes (`typedRoutes: true`)
+
+---
+
+## 🌐 API Mimarisi
+
+Uygulama `src/services/tenraiApi.ts` üzerinden canlı veri çeker:
+- **Birincil Kaynak:** `https://api.tenrai.org/v1`
+- **Otomatik Yedek (Fallback):** Tenrai API erişilemez veya hız sınırına (`429`) takılırsa otomatik olarak `https://api.jikan.moe/v4` uç noktasına geçer.
+- Eksik veya `null` gelebilen API alanları (`episodes`, `year`, `score`, `season`, `image`) uygulamayı çökertmeyecek şekilde normalize edilir.
+
+---
+
+## 📁 Proje Klasör Yapısı
+
+```text
+Anime-Listem/
+├── app.json                         # Expo uygulama ve CNG yapılandırması
+├── package.json                     # Bağımlılıklar ve npm scriptleri
+├── assets/
+│   └── images/
+│       └── app-logo.jpg             # Üst header uygulama ikonu
+└── src/
+    ├── app/
+    │   ├── _layout.tsx              # Kök SafeAreaProvider ve Stack navigasyonu
+    │   └── index.tsx                # Ana ekran (Home grid, Favorites list, Profile)
+    ├── components/
+    │   ├── anime/
+    │   │   ├── AnimeCard.tsx        # Keşfet grid kart bileşeni
+    │   │   ├── AnimeDetailModal.tsx # Anime detay, durum ve bölüm düzenleme modalı
+    │   │   ├── AnimeListRow.tsx     # MAL tarzı dikey liste satır bileşeni
+    │   │   ├── CustomBottomBar.tsx  # İki parçalı yüzen alt navigasyon barı
+    │   │   ├── Header.tsx           # Ortak üst bar (logo, tema değiştirici, profil)
+    │   │   ├── ListsHeader.tsx      # Entries özeti ve çok kriterli filtre/sıralama paneli
+    │   │   ├── ProfileView.tsx      # Kullanıcı istatistik ve profil görünümü
+    │   │   ├── SearchBar.tsx        # Canlı arama çubuğu (modüler bayrak ile yönetilir)
+    │   │   └── StatusTabs.tsx       # Yatay kaydırılabilir kategori sekmeleri
+    │   └── icons/
+    │       └── AppIcons.tsx         # Saf React Native vektörel ikonlar
+    ├── context/
+    │   └── AnimeContext.tsx         # Global liste, katalog, tema ve filtre state yönetimi
+    ├── services/
+    │   └── tenraiApi.ts             # Tenrai API / Jikan v4 istemcisi ve veri dönüştürücü
+    └── types/
+        └── anime.ts                 # TypeScript veri modelleri ve tipler
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+---
 
-### Other setup steps
+## ⚙️ Kurulum ve Çalıştırma
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+### 1. Bağımlılıkları Yükleyin
 
-## Learn more
+```bash
+npm install
+```
 
-To learn more about developing your project with Expo, look at the following resources:
+### 2. Geliştirme Sunucusunu Başlatın
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+```bash
+npx expo start
+```
 
-## Join the community
+Çalıştırdıktan sonra terminalden:
+- **`a`** — Android Emülatörde aç
+- **`i`** — iOS Simülatörde aç
+- **`w`** — Web tarayıcıda aç
+- **`r`** — Uygulamayı yenile
 
-Join our community of developers creating universal apps.
+Önbelleği temizleyerek başlatmak için:
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+```bash
+npx expo start -c
+```
+
+---
+
+## 🧪 Doğrulama ve Kontrol Komutları
+
+```bash
+# TypeScript tip kontrolü
+npx tsc --noEmit
+
+# Expo lint kontrolü
+npx expo lint
+
+# Bağımlılık ve yapılandırma sağlığı kontrolü
+npx expo-doctor
+```
+
+---
+
+## 🧩 Modüler Yapılandırma Notu
+
+Alt gezinme barındaki **Search** sekmesi şu anda modüler bir bayrak ile pasif konumdadır. Tekrar aktif etmek için `src/components/anime/CustomBottomBar.tsx` dosyasında aşağıdaki sabiti güncelleyebilirsiniz:
+
+```ts
+export const ENABLE_SEARCH_TAB = true;
+```
+
+---
+
+## 📄 Lisans
+
+Bu proje kişisel/eğitim amaçlı geliştirilmiştir. Detaylar için [LICENSE](./LICENSE) dosyasına göz atabilirsiniz.
