@@ -128,6 +128,8 @@ interface AnimeContextType {
   toggleSearchGenre: (genreId: number) => void;
   executeSearch: () => Promise<void>;
   loadMoreSearch: () => Promise<void>;
+  returnToSearchFilters: () => void;
+  pickLuckyAnime: () => Promise<AnimeItem | null>;
   clearSearch: () => void;
   toggleGenre: (genre: string) => void;
   clearGenres: () => void;
@@ -512,6 +514,31 @@ export const AnimeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     searchGenreIds,
     searchPage,
   ]);
+
+  const returnToSearchFilters = useCallback(() => {
+    searchReqSeqRef.current += 1;
+    setHasSubmittedSearch(false);
+    setSearchError(null);
+    setIsSearchingApi(false);
+    setIsLoadingMoreSearch(false);
+  }, []);
+
+  const pickLuckyAnime = useCallback(async (): Promise<AnimeItem | null> => {
+    if (hasSubmittedSearch && searchResults.length > 0) {
+      const picked =
+        searchResults[Math.floor(Math.random() * searchResults.length)];
+      const existing = myListRef.current.find((m) => m.id === picked.id);
+      return existing ? mergeCatalogWithUserTracking(picked, existing) : picked;
+    }
+
+    const picked = await tenraiApi.getRandomFilteredAnime({
+      query: searchQuery,
+      genreIds: searchGenreIds,
+    });
+    if (!picked) return null;
+    const existing = myListRef.current.find((m) => m.id === picked.id);
+    return existing ? mergeCatalogWithUserTracking(picked, existing) : picked;
+  }, [hasSubmittedSearch, searchResults, searchQuery, searchGenreIds]);
 
   const toggleTheme = useCallback(() => {
     setIsDarkMode((prev) => !prev);
@@ -1107,6 +1134,8 @@ export const AnimeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     toggleSearchGenre,
     executeSearch,
     loadMoreSearch,
+    returnToSearchFilters,
+    pickLuckyAnime,
     clearSearch,
     toggleGenre,
     clearGenres,

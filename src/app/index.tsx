@@ -34,6 +34,7 @@ function AnimeDashboardContent() {
     filteredCatalog,
     searchResults,
     searchQuery,
+    searchGenreIds,
     hasSubmittedSearch,
     isSearchingApi,
     isLoadingMoreSearch,
@@ -41,6 +42,7 @@ function AnimeDashboardContent() {
     searchError,
     executeSearch,
     loadMoreSearch,
+    pickLuckyAnime,
     isLoadingCatalog,
     isLoadingMoreCatalog,
     hasMoreCatalog,
@@ -60,8 +62,16 @@ function AnimeDashboardContent() {
 
   const [currentTab, setCurrentTab] = useState<NavTabId>('home');
   const [selectedAnime, setSelectedAnime] = useState<AnimeItem | null>(null);
+  const [isPickingLucky, setIsPickingLucky] = useState(false);
+  const [luckyError, setLuckyError] = useState<string | null>(null);
   const insets = useSafeAreaInsets();
   const bottomBarPadding = getBottomBarInset(insets.bottom);
+  const showSearchActionBar = currentTab === 'search' && !hasSubmittedSearch;
+  const searchCanFetch =
+    searchGenreIds.length > 0 || searchQuery.trim().length >= 3;
+  const effectiveBottomPadding = showSearchActionBar
+    ? bottomBarPadding + 64
+    : bottomBarPadding;
 
   const bgColor = isDarkMode ? '#121316' : '#FFFFFF';
   const textColor = isDarkMode ? '#FFFFFF' : '#18181B';
@@ -233,6 +243,24 @@ function AnimeDashboardContent() {
     setSelectedAnime(anime);
   }, []);
 
+  const handleLuckyPress = useCallback(async () => {
+    if (isPickingLucky) return;
+    setIsPickingLucky(true);
+    setLuckyError(null);
+    try {
+      const picked = await pickLuckyAnime();
+      if (picked) {
+        setSelectedAnime(picked);
+      } else {
+        setLuckyError('Eşleşen rastgele anime bulunamadı.');
+      }
+    } catch {
+      setLuckyError('Rastgele anime getirilemedi. Bağlantınızı kontrol edin.');
+    } finally {
+      setIsPickingLucky(false);
+    }
+  }, [isPickingLucky, pickLuckyAnime]);
+
   const keyExtractor = useCallback((item: AnimeItem) => item.id, []);
 
   const renderListItem = useCallback(
@@ -292,7 +320,7 @@ function AnimeDashboardContent() {
             ListFooterComponent={renderFooter}
             contentContainerStyle={[
               styles.listContent,
-              { paddingBottom: bottomBarPadding },
+              { paddingBottom: effectiveBottomPadding },
             ]}
             columnWrapperStyle={
               currentTab !== 'favorites' && displayData.length > 0
@@ -324,6 +352,57 @@ function AnimeDashboardContent() {
             }
             renderItem={renderListItem}
           />
+        )}
+
+        {/* Fixed Search Action Buttons above CustomBottomBar */}
+        {showSearchActionBar && (
+          <View
+            style={[
+              styles.searchFixedFooter,
+              {
+                bottom: bottomBarPadding - 6,
+                backgroundColor: bgColor,
+                borderTopColor: isDarkMode ? '#24262E' : '#E5E7EB',
+              },
+            ]}>
+            {luckyError && (
+              <Text style={styles.luckyErrorText}>{luckyError}</Text>
+            )}
+            <View style={styles.searchFixedButtonsRow}>
+              <Pressable
+                onPress={executeSearch}
+                disabled={!searchCanFetch || isSearchingApi || isPickingLucky}
+                style={({ pressed }) => [
+                  styles.searchPrimaryBtn,
+                  (!searchCanFetch || isSearchingApi || isPickingLucky) &&
+                    styles.searchBtnDisabled,
+                  pressed && searchCanFetch && styles.pressed,
+                ]}>
+                <Text style={styles.searchPrimaryBtnText}>Getir</Text>
+              </Pressable>
+
+              <Pressable
+                onPress={handleLuckyPress}
+                disabled={isPickingLucky || isSearchingApi}
+                style={({ pressed }) => [
+                  styles.searchLuckyBtn,
+                  {
+                    backgroundColor: isDarkMode ? '#1E2026' : '#F4F4F5',
+                    borderColor: isDarkMode ? '#2E323C' : '#E5E7EB',
+                  },
+                  (isPickingLucky || isSearchingApi) && styles.searchBtnDisabled,
+                  pressed && styles.pressed,
+                ]}>
+                {isPickingLucky ? (
+                  <ActivityIndicator size="small" color="#FFBE1A" />
+                ) : (
+                  <Text style={[styles.searchLuckyBtnText, { color: textColor }]}>
+                    Şansıma
+                  </Text>
+                )}
+              </Pressable>
+            </View>
+          </View>
         )}
 
         {/* Anime Detail & Edit Modal */}
@@ -437,5 +516,57 @@ const styles = StyleSheet.create({
     color: '#FCA5A5',
     fontSize: 12,
     fontWeight: '700',
+  },
+  searchFixedFooter: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    gap: 6,
+  },
+  luckyErrorText: {
+    color: '#F87171',
+    fontSize: 12,
+    fontWeight: '600',
+    textAlign: 'center',
+  },
+  searchFixedButtonsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  searchPrimaryBtn: {
+    flex: 1,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: '#FFBE1A',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  searchPrimaryBtnText: {
+    fontSize: 14.5,
+    fontWeight: '800',
+    color: '#18181B',
+  },
+  searchLuckyBtn: {
+    flex: 1,
+    height: 44,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  searchLuckyBtnText: {
+    fontSize: 14.5,
+    fontWeight: '700',
+  },
+  searchBtnDisabled: {
+    opacity: 0.4,
+  },
+  pressed: {
+    opacity: 0.78,
   },
 });

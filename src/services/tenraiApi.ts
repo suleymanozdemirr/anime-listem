@@ -79,6 +79,17 @@ export interface TenraiAnimeItem {
   };
 }
 
+export interface TenraiGenreItem {
+  mal_id: number;
+  name: string;
+  count?: number;
+}
+
+export interface TenraiGenresResponse {
+  data: TenraiGenreItem[];
+}
+
+export type GenreCategoryFilter = 'genres' | 'themes' | 'demographics';
 export interface TenraiAnimeResponse {
   data: TenraiAnimeItem[];
   pagination?: {
@@ -323,6 +334,50 @@ export const tenraiApi = {
       items,
       hasNextPage: Boolean(response.pagination?.has_next_page),
     };
+  },
+
+  /**
+   * Fetches genre/theme/demographic taxonomy from Tenrai API (cached via fetchFromApi TTL).
+   * Excludes Hentai (12) and Erotica (49).
+   */
+  async getAnimeGenres(
+    filter: GenreCategoryFilter
+  ): Promise<TenraiGenreItem[]> {
+    const response = await fetchFromApi<TenraiGenresResponse>(
+      `/genres/anime?filter=${filter}`
+    );
+    return (response.data || []).filter((item) => {
+      if (!item || item.mal_id == null) return false;
+      const lower = (item.name || '').toLowerCase();
+      return lower !== 'hentai' && lower !== 'erotica' && item.mal_id !== 12 && item.mal_id !== 49;
+    });
+  },
+
+  /**
+   * Picks a random SFW anime matching filters (or from all SFW anime when no filter/query).
+   */
+  async getRandomFilteredAnime(params: {
+    query?: string;
+    genreIds?: number[];
+  }): Promise<AnimeItem | null> {
+    const trimmed = (params.query ?? '').trim();
+    const genreIds = params.genreIds ?? [];
+
+    if (trimmed.length < 3 && genreIds.length === 0) {
+      const response = await fetchFromApi<{ data: TenraiAnimeItem }>(
+        '/random/anime?sfw=true',
+        true
+      );
+      return response.data ? mapTenraiToAnimeItem(response.data, 'plan_to_watch') : null;
+    }
+
+    const { items } = await this.searchAnimeWithFilters({
+      query: trimmed,
+      genreIds,
+      page: 1,
+    });
+    if (items.length === 0) return null;
+    return items[Math.floor(Math.random() * items.length)];
   },
 
   /**

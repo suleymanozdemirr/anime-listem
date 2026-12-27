@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import {
   View,
   TextInput,
@@ -9,27 +9,100 @@ import {
 } from 'react-native';
 import { useAnime } from '@/context/AnimeContext';
 import { SearchIcon, CloseIcon } from '@/components/icons/AppIcons';
+import {
+  tenraiApi,
+  GenreCategoryFilter,
+  TenraiGenreItem,
+} from '@/services/tenraiApi';
 
-export interface SearchGenreOption {
-  id: number;
-  label: string;
-}
-
-export const SEARCH_GENRES: SearchGenreOption[] = [
-  { id: 1, label: 'Aksiyon' },
-  { id: 2, label: 'Macera' },
-  { id: 4, label: 'Komedi' },
-  { id: 7, label: 'Gizem' },
-  { id: 8, label: 'Dram' },
-  { id: 10, label: 'Fantastik' },
-  { id: 14, label: 'Korku' },
-  { id: 22, label: 'Romantik' },
-  { id: 24, label: 'Bilim Kurgu' },
-  { id: 30, label: 'Spor' },
-  { id: 36, label: 'Günlük Yaşam' },
-  { id: 37, label: 'Doğaüstü' },
-  { id: 41, label: 'Gerilim' },
+const TAXONOMY_TABS: { id: GenreCategoryFilter; label: string }[] = [
+  { id: 'genres', label: 'Türler' },
+  { id: 'themes', label: 'Temalar' },
+  { id: 'demographics', label: 'Kitle' },
 ];
+
+const TAXONOMY_TR_MAP: Record<string, string> = {
+  // Genres
+  Action: 'Aksiyon',
+  Adventure: 'Macera',
+  'Avant Garde': 'Avangart',
+  'Award Winning': 'Ödüllü',
+  'Boys Love': 'Erkek Aşkı',
+  Comedy: 'Komedi',
+  Drama: 'Dram',
+  Ecchi: 'Ecchi',
+  Fantasy: 'Fantastik',
+  'Girls Love': 'Kadın Aşkı',
+  Gourmet: 'Gurme',
+  Horror: 'Korku',
+  Mystery: 'Gizem',
+  Romance: 'Romantik',
+  'Sci-Fi': 'Bilim Kurgu',
+  'Slice of Life': 'Günlük Yaşam',
+  Sports: 'Spor',
+  Supernatural: 'Doğaüstü',
+  Suspense: 'Gerilim',
+  // Demographics
+  Josei: 'Josei (Yetişkin Kadın)',
+  Kids: 'Çocuklar',
+  Seinen: 'Seinen (Yetişkin Erkek)',
+  Shoujo: 'Shoujo (Genç Kız)',
+  Shounen: 'Shounen (Genç Erkek)',
+  // Common Themes
+  'Adult Cast': 'Yetişkin Kadro',
+  Anthropomorphic: 'Antropomorfik',
+  CGDCT: 'Sevimli Kızlar',
+  Childcare: 'Çocuk Bakımı',
+  'Combat Sports': 'Dövüş Sporları',
+  Crossdressing: 'Kılık Değiştirme',
+  Delinquents: 'Asiler',
+  Detective: 'Dedektif',
+  Educational: 'Eğitici',
+  'Gag Humor': 'Absürt Mizah',
+  Gore: 'Vahşet',
+  Harem: 'Harem',
+  'High Stakes Game': 'Yüksek Riskli Oyun',
+  Historical: 'Tarihi',
+  'Idols (Female)': 'İdol (Kadın)',
+  'Idols (Male)': 'İdol (Erkek)',
+  Isekai: 'Isekai (Başka Dünya)',
+  Iyashikei: 'Rahatlatıcı',
+  'Love Polygon': 'Aşk Üçgeni',
+  'Magical Sex Shift': 'Büyülü Cinsiyet Değişimi',
+  'Mahou Shoujo': 'Büyülü Kız',
+  'Martial Arts': 'Dövüş Sanatları',
+  Mecha: 'Mecha (Robot)',
+  Medical: 'Tıbbi',
+  Military: 'Askeri',
+  Music: 'Müzik',
+  Mythology: 'Mitoloji',
+  'Organized Crime': 'Organize Suç',
+  'Otaku Culture': 'Otaku Kültürü',
+  Parody: 'Parodi',
+  'Performing Arts': 'Sahne Sanatları',
+  Pets: 'Evcil Hayvanlar',
+  Psychological: 'Psikolojik',
+  Racing: 'Yarış',
+  Reincarnation: 'Reenkarnasyon',
+  'Reverse Harem': 'Ters Harem',
+  Samurai: 'Samuray',
+  School: 'Okul',
+  Showbiz: 'Gösteri Dünyası',
+  Space: 'Uzay',
+  'Strategy Game': 'Strateji Oyunu',
+  'Super Power': 'Süper Güç',
+  Survival: 'Hayatta Kalma',
+  'Team Sports': 'Takım Sporları',
+  'Time Travel': 'Zaman Yolculuğu',
+  'Urban Fantasy': 'Şehir Fantastiği',
+  Vampire: 'Vampir',
+  'Video Game': 'Video Oyunu',
+  'Visual Arts': 'Görsel Sanatlar',
+  Workplace: 'İş Hayatı',
+};
+
+const getTurkishTaxonomyLabel = (name: string): string =>
+  TAXONOMY_TR_MAP[name] ?? name;
 
 interface SearchBarProps {
   placeholder?: string;
@@ -46,11 +119,48 @@ export const SearchBar: React.FC<SearchBarProps> = ({
     searchGenreIds,
     toggleSearchGenre,
     executeSearch,
+    returnToSearchFilters,
     clearSearch,
     hasSubmittedSearch,
     isDarkMode,
     isSearchingApi,
   } = useAnime();
+
+  const [activeTab, setActiveTab] = useState<GenreCategoryFilter>('genres');
+  const [taxonomyMap, setTaxonomyMap] = useState<
+    Partial<Record<GenreCategoryFilter, TenraiGenreItem[]>>
+  >({});
+  const [isLoadingTaxonomy, setIsLoadingTaxonomy] = useState(false);
+  const [taxonomyError, setTaxonomyError] = useState<string | null>(null);
+
+  const loadTaxonomy = async (tab: GenreCategoryFilter) => {
+    if (taxonomyMap[tab]) return;
+    setIsLoadingTaxonomy(true);
+    setTaxonomyError(null);
+    try {
+      const items = await tenraiApi.getAnimeGenres(tab);
+      setTaxonomyMap((prev) => ({ ...prev, [tab]: items }));
+    } catch {
+      setTaxonomyError('Kategoriler yüklenemedi.');
+    } finally {
+      setIsLoadingTaxonomy(false);
+    }
+  };
+
+  useEffect(() => {
+    loadTaxonomy(activeTab);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab]);
+
+  const sortedItems = useMemo(() => {
+    const raw = taxonomyMap[activeTab] ?? [];
+    return [...raw]
+      .map((item) => ({
+        id: item.mal_id,
+        label: getTurkishTaxonomyLabel(item.name),
+      }))
+      .sort((a, b) => a.label.localeCompare(b.label, 'tr'));
+  }, [taxonomyMap, activeTab]);
 
   const bgColor = isDarkMode ? '#1E2026' : '#F4F4F5';
   const textColor = isDarkMode ? '#FFFFFF' : '#18181B';
@@ -59,11 +169,14 @@ export const SearchBar: React.FC<SearchBarProps> = ({
 
   const selectedCount = searchGenreIds.length;
   const canFetch = selectedCount > 0 || searchQuery.trim().length >= 3;
-  const canClear =
-    selectedCount > 0 || searchQuery.length > 0 || hasSubmittedSearch;
 
   return (
     <View style={styles.container}>
+      {/* Title */}
+      <Text style={[styles.heading, { color: textColor }]}>
+        Bugün ne izlesek?
+      </Text>
+
       {/* Search Input */}
       <View style={[styles.inputWrapper, { backgroundColor: bgColor, borderColor }]}>
         <SearchIcon size={17} color={subColor} style={styles.searchIcon} />
@@ -94,61 +207,113 @@ export const SearchBar: React.FC<SearchBarProps> = ({
         ) : null}
       </View>
 
-      {/* Wrapped Turkish Genre Chips */}
-      <View style={styles.chipsWrap}>
-        {SEARCH_GENRES.map((genre) => {
-          const isSelected = searchGenreIds.includes(genre.id);
-          return (
-            <Pressable
-              key={genre.id}
-              hitSlop={4}
-              onPress={() => toggleSearchGenre(genre.id)}
-              accessibilityRole="button"
-              accessibilityState={{ selected: isSelected }}
-              style={({ pressed }) => [
-                styles.genreChip,
-                isSelected
-                  ? styles.genreChipActive
-                  : { backgroundColor: bgColor, borderColor },
-                pressed && styles.pressed,
-              ]}>
-              <Text
-                style={[
-                  styles.genreText,
-                  isSelected ? styles.genreTextActive : { color: textColor },
-                ]}>
-                {genre.label}
+      {hasSubmittedSearch ? (
+        /* Compact Bar Above Results */
+        <View style={styles.resultsTopRow}>
+          <Pressable
+            onPress={returnToSearchFilters}
+            style={({ pressed }) => [
+              styles.changeFiltersBtn,
+              { backgroundColor: bgColor, borderColor },
+              pressed && styles.pressed,
+            ]}>
+            <Text style={[styles.changeFiltersText, { color: textColor }]}>
+              Kategorileri değiştir
+              {selectedCount > 0 ? ` (${selectedCount})` : ''}
+            </Text>
+          </Pressable>
+
+          <Pressable
+            onPress={clearSearch}
+            hitSlop={8}
+            style={({ pressed }) => [styles.clearLinkBtn, pressed && styles.pressed]}>
+            <Text style={[styles.clearLinkText, { color: subColor }]}>Temizle</Text>
+          </Pressable>
+        </View>
+      ) : (
+        /* Category Selection Screen */
+        <>
+          {/* 3 Taxonomy Tabs: Türler, Temalar, Kitle */}
+          <View style={[styles.tabsRow, { borderBottomColor: borderColor }]}>
+            {TAXONOMY_TABS.map((tab) => {
+              const isActive = activeTab === tab.id;
+              return (
+                <Pressable
+                  key={tab.id}
+                  onPress={() => setActiveTab(tab.id)}
+                  style={styles.tabBtn}>
+                  <Text
+                    style={[
+                      styles.tabLabel,
+                      { color: isActive ? textColor : subColor },
+                      isActive && styles.tabLabelActive,
+                    ]}>
+                    {tab.label}
+                  </Text>
+                  {isActive && <View style={styles.tabIndicator} />}
+                </Pressable>
+              );
+            })}
+          </View>
+
+          {/* Selection Meta Row: "n seçili" & "Temizle" */}
+          <View style={styles.metaRow}>
+            <Text style={[styles.selectedCountText, { color: subColor }]}>
+              {selectedCount} seçili
+            </Text>
+            {selectedCount > 0 && (
+              <Pressable onPress={clearSearch} hitSlop={8}>
+                <Text style={styles.clearActionText}>Temizle</Text>
+              </Pressable>
+            )}
+          </View>
+
+          {/* Wrapped Taxonomy Chips (No counts) */}
+          {isLoadingTaxonomy && sortedItems.length === 0 ? (
+            <View style={styles.taxonomyLoader}>
+              <ActivityIndicator size="small" color="#FFBE1A" />
+            </View>
+          ) : taxonomyError && sortedItems.length === 0 ? (
+            <View style={styles.taxonomyErrorRow}>
+              <Text style={[styles.taxonomyErrorText, { color: subColor }]}>
+                {taxonomyError}
               </Text>
-            </Pressable>
-          );
-        })}
-      </View>
-
-      {/* Action Buttons: Getir (n) & Temizle */}
-      <View style={styles.actionsRow}>
-        <Pressable
-          onPress={executeSearch}
-          disabled={!canFetch || isSearchingApi}
-          style={({ pressed }) => [
-            styles.fetchBtn,
-            (!canFetch || isSearchingApi) && styles.fetchBtnDisabled,
-            pressed && canFetch && !isSearchingApi && styles.pressed,
-          ]}>
-          <Text style={styles.fetchBtnText}>Getir ({selectedCount})</Text>
-        </Pressable>
-
-        <Pressable
-          onPress={clearSearch}
-          disabled={!canClear || isSearchingApi}
-          style={({ pressed }) => [
-            styles.clearBtn,
-            { backgroundColor: bgColor, borderColor },
-            (!canClear || isSearchingApi) && styles.clearBtnDisabled,
-            pressed && canClear && !isSearchingApi && styles.pressed,
-          ]}>
-          <Text style={[styles.clearBtnText, { color: subColor }]}>Temizle</Text>
-        </Pressable>
-      </View>
+              <Pressable onPress={() => loadTaxonomy(activeTab)} hitSlop={8}>
+                <Text style={styles.retryInlineText}>Tekrar Dene</Text>
+              </Pressable>
+            </View>
+          ) : (
+            <View style={styles.chipsWrap}>
+              {sortedItems.map((item) => {
+                const isSelected = searchGenreIds.includes(item.id);
+                return (
+                  <Pressable
+                    key={item.id}
+                    hitSlop={4}
+                    onPress={() => toggleSearchGenre(item.id)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: isSelected }}
+                    style={({ pressed }) => [
+                      styles.genreChip,
+                      isSelected
+                        ? styles.genreChipActive
+                        : { backgroundColor: bgColor, borderColor },
+                      pressed && styles.pressed,
+                    ]}>
+                    <Text
+                      style={[
+                        styles.genreText,
+                        isSelected ? styles.genreTextActive : { color: textColor },
+                      ]}>
+                      {item.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          )}
+        </>
+      )}
     </View>
   );
 };
@@ -156,9 +321,14 @@ export const SearchBar: React.FC<SearchBarProps> = ({
 const styles = StyleSheet.create({
   container: {
     paddingHorizontal: 16,
-    paddingTop: 4,
+    paddingTop: 6,
     paddingBottom: 12,
     gap: 10,
+  },
+  heading: {
+    fontSize: 21,
+    fontWeight: '800',
+    letterSpacing: -0.3,
   },
   inputWrapper: {
     flexDirection: 'row',
@@ -181,6 +351,92 @@ const styles = StyleSheet.create({
   },
   clearInputBtn: {
     padding: 4,
+  },
+  resultsTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  changeFiltersBtn: {
+    flex: 1,
+    height: 36,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+  },
+  changeFiltersText: {
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  clearLinkBtn: {
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+  },
+  clearLinkText: {
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  tabsRow: {
+    flexDirection: 'row',
+    borderBottomWidth: 1,
+  },
+  tabBtn: {
+    flex: 1,
+    paddingVertical: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  tabLabel: {
+    fontSize: 13.5,
+    fontWeight: '600',
+  },
+  tabLabelActive: {
+    fontWeight: '800',
+  },
+  tabIndicator: {
+    position: 'absolute',
+    bottom: 0,
+    left: 16,
+    right: 16,
+    height: 2.5,
+    backgroundColor: '#FFBE1A',
+    borderRadius: 2,
+  },
+  metaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  selectedCountText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+  },
+  clearActionText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#FFBE1A',
+  },
+  taxonomyLoader: {
+    paddingVertical: 20,
+    alignItems: 'center',
+  },
+  taxonomyErrorRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 12,
+  },
+  taxonomyErrorText: {
+    fontSize: 13,
+  },
+  retryInlineText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#FFBE1A',
   },
   chipsWrap: {
     flexDirection: 'row',
@@ -206,42 +462,6 @@ const styles = StyleSheet.create({
   genreTextActive: {
     color: '#18181B',
     fontWeight: '700',
-  },
-  actionsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  fetchBtn: {
-    flex: 1,
-    height: 40,
-    borderRadius: 10,
-    backgroundColor: '#FFBE1A',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  fetchBtnDisabled: {
-    opacity: 0.4,
-  },
-  fetchBtnText: {
-    fontSize: 13.5,
-    fontWeight: '800',
-    color: '#18181B',
-  },
-  clearBtn: {
-    height: 40,
-    paddingHorizontal: 16,
-    borderRadius: 10,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  clearBtnDisabled: {
-    opacity: 0.4,
-  },
-  clearBtnText: {
-    fontSize: 13,
-    fontWeight: '600',
   },
   pressed: {
     opacity: 0.78,
