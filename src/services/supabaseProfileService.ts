@@ -41,7 +41,6 @@ export interface UploadedAvatarResult {
 }
 
 export interface UpdateProfileInput {
-  displayName: string;
   username: string;
   avatarUrl?: string | null;
 }
@@ -284,22 +283,15 @@ export const supabaseProfileService = {
   async updateProfile(input: UpdateProfileInput): Promise<ProfileRow> {
     const userId = await resolveActiveSessionUserId();
 
-    const displayValidation = validateDisplayName(input.displayName);
-    if (!displayValidation.valid) {
-      throw new Error(displayValidation.error);
-    }
-
     const usernameValidation = validateUsername(input.username);
     if (!usernameValidation.valid) {
       throw new Error(usernameValidation.error);
     }
 
     const updatePayload: {
-      display_name: string;
       username: string;
       avatar_url?: string | null;
     } = {
-      display_name: displayValidation.normalized,
       username: usernameValidation.normalized,
     };
 
@@ -311,17 +303,12 @@ export const supabaseProfileService = {
       .from('profiles')
       .update(updatePayload)
       .eq('id', userId)
-      .select('id, username, display_name, avatar_url, created_at, updated_at')
+      .select('id, username, avatar_url, created_at, updated_at')
       .single();
 
     if (error) {
       if (error.code === '23505') {
         throw new Error('Bu kullanıcı adı başka bir kullanıcı tarafından kullanılıyor.');
-      }
-      if (error.code === '42703') {
-        throw new Error(
-          'Veritabanında display_name kolonu bulunamadı. Lütfen profil SQL migration kodunu çalıştırın.'
-        );
       }
       throw new Error(`Profil güncellenemedi: ${error.message}`);
     }

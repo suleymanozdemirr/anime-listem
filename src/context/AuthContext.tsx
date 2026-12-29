@@ -12,6 +12,7 @@ import {
   registerSupabaseAutoRefresh,
   testSupabaseConnection,
 } from '@/services/supabase';
+import { supabaseProfileService, validateUsername } from '@/services/supabaseProfileService';
 import type { ProfileRow, SupabaseConnectionResult } from '@/types/supabase';
 
 export interface AuthActionResult {
@@ -27,7 +28,7 @@ interface AuthContextType {
   isLoading: boolean;
   isConfigured: boolean;
   authError: string | null;
-  signUp: (email: string, password: string) => Promise<AuthActionResult>;
+  signUp: (email: string, password: string, username: string) => Promise<AuthActionResult>;
   signIn: (email: string, password: string) => Promise<AuthActionResult>;
   resetPassword: (email: string) => Promise<AuthActionResult>;
   refreshProfile: () => Promise<void>;
@@ -200,16 +201,44 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [loadUserProfile]);
 
   const signUp = useCallback(
-    async (email: string, password: string): Promise<AuthActionResult> => {
+    async (
+      email: string,
+      password: string,
+      username: string
+    ): Promise<AuthActionResult> => {
       if (!supabase || !isSupabaseConfigured) {
         return { ok: false, message: 'Supabase bağlantısı yapılandırılmamış.' };
       }
 
+      const usernameValidation = validateUsername(username);
+      if (!usernameValidation.valid) {
+        return {
+          ok: false,
+          message: usernameValidation.error ?? 'Geçersiz kullanıcı adı.',
+        };
+      }
+      const normalizedUsername = usernameValidation.normalized;
+
       isSigningUpRef.current = true;
       try {
+        const isAvailable = await supabaseProfileService.checkUsernameAvailable(
+          normalizedUsername
+        );
+        if (!isAvailable) {
+          return {
+            ok: false,
+            message: 'Bu kullanıcı adı zaten alınmış. Lütfen başka bir kullanıcı adı seçin.',
+          };
+        }
+
         const { data, error } = await supabase.auth.signUp({
           email: email.trim(),
           password,
+          options: {
+            data: {
+              username: normalizedUsername,
+            },
+          },
         });
 
         if (error) {
@@ -218,10 +247,40 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             code: error.code,
             message: error.message,
           });
+          const rawLower = error.message.toLowerCase();
+          if (rawLower.includes('username') || rawLower.includes('23505')) {
+            return {
+              ok: false,
+              message: 'Bu kullanıcı adı zaten alınmış. Lütfen başka bir kullanıcı adı seçin.',
+            };
+          }
           return {
             ok: false,
             message: mapAuthErrorToTurkish(error.message, error.code, error.status),
           };
+        }
+
+        if (data.session && data.user) {
+          const { error: profileError } = await supabase
+            .from('profiles')
+            .update({ username: normalizedUsername })
+            .eq('id', data.user.id);
+
+          if (profileError) {
+            await supabase.auth.signOut();
+            setSession(null);
+            setProfile(null);
+            if (profileError.code === '23505') {
+              return {
+                ok: false,
+                message: 'Bu kullanıcı adı zaten alınmış. Lütfen başka bir kullanıcı adı seçin.',
+              };
+            }
+            return {
+              ok: false,
+              message: `Kullanıcı adı kaydedilemedi: ${profileError.message}`,
+            };
+          }
         }
 
         // Prevent automatic login after registration: clear any session created by signUp

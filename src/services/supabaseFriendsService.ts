@@ -11,8 +11,7 @@ import type {
 
 export interface FriendUserProfile {
   id: string;
-  username: string | null;
-  displayName: string;
+  username: string;
   avatarUrl: string | null;
 }
 
@@ -25,8 +24,7 @@ export interface FriendRequestItem {
 export interface FriendOverviewItem {
   friendId: string;
   friendshipId?: string | number;
-  username: string | null;
-  displayName: string;
+  username: string;
   avatarUrl: string | null;
   animeCount: number;
   watchedEpisodes: number;
@@ -56,11 +54,8 @@ export interface FriendsDashboardData {
   friends: FriendOverviewItem[];
 }
 
-function buildDisplayName(
-  displayName?: string | null,
-  username?: string | null
-): string {
-  return displayName?.trim() || username?.trim() || 'Kullanıcı';
+function normalizeUsernameLabel(username?: string | null): string {
+  return username?.trim() || 'kullanici';
 }
 
 function toFriendlyFriendsError(err: unknown, fallback: string): Error {
@@ -89,8 +84,7 @@ function mapOverviewRow(row: FriendOverviewRpcRow): FriendOverviewItem | null {
   return {
     friendId,
     friendshipId: row.friendship_id ?? undefined,
-    username: row.username ?? null,
-    displayName: buildDisplayName(row.display_name, row.username),
+    username: normalizeUsernameLabel(row.username),
     avatarUrl: resolveAvatarPublicUrl(row.avatar_url),
     animeCount: Math.max(
       0,
@@ -117,8 +111,7 @@ function mapSearchUserRow(row: SearchUserRpcRow): FriendUserProfile | null {
 
   return {
     id,
-    username: row.username ?? null,
-    displayName: buildDisplayName(row.display_name, row.username),
+    username: normalizeUsernameLabel(row.username),
     avatarUrl: resolveAvatarPublicUrl(row.avatar_url),
   };
 }
@@ -187,7 +180,7 @@ export const supabaseFriendsService = {
     if (otherUserIds.length > 0) {
       const profilesRes = await supabase!
         .from('profiles')
-        .select('id, username, display_name, avatar_url, created_at, updated_at')
+        .select('id, username, avatar_url, created_at, updated_at')
         .in('id', otherUserIds);
 
       if (profilesRes.error) {
@@ -215,8 +208,7 @@ export const supabaseFriendsService = {
         createdAt: row.created_at,
         user: {
           id: otherId,
-          username: prof?.username ?? null,
-          displayName: buildDisplayName(prof?.display_name, prof?.username),
+          username: normalizeUsernameLabel(prof?.username),
           avatarUrl: resolveAvatarPublicUrl(prof?.avatar_url),
         },
       };

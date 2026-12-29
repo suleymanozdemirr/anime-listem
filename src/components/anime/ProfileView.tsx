@@ -77,11 +77,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onBack }) => {
     }
   };
 
-  // Derive temporary display name from email if display_name & username are not set (never persisted automatically)
-  const accountDisplayName =
-    profile?.display_name?.trim() ||
+  const accountUsername =
     profile?.username?.trim() ||
-    (user?.email ? user.email.split('@')[0] : 'Kullanıcı');
+    (user?.email ? user.email.split('@')[0] : 'kullanici');
 
   const breakdownItems = [
     { label: 'İzleniyor', count: stats.watching, color: '#F59E0B' },
@@ -122,13 +120,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onBack }) => {
 
             <View style={styles.profileDetails}>
               <Text style={[styles.userName, { color: textColor }]} numberOfLines={1}>
-                {accountDisplayName}
+                @{accountUsername}
               </Text>
-              {profile?.username && (
-                <Text style={[styles.userHandle, { color: '#FFBE1A', fontWeight: '600' }]} numberOfLines={1}>
-                  @{profile.username}
-                </Text>
-              )}
               {user.email && (
                 <Text style={[styles.userHandle, { color: subColor }]} numberOfLines={1}>
                   {user.email}

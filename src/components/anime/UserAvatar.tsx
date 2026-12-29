@@ -34,8 +34,7 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
   }, [resolvedUrl]);
 
   const displayName = user
-    ? profile?.display_name?.trim() ||
-      profile?.username?.trim() ||
+    ? profile?.username?.trim() ||
       user.email?.split('@')[0] ||
       'Kullanıcı'
     : 'Misafir';

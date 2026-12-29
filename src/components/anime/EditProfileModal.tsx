@@ -18,7 +18,6 @@ import { useAuth } from '@/context/AuthContext';
 import { useAnime } from '@/context/AnimeContext';
 import {
   supabaseProfileService,
-  validateDisplayName,
   validateUsername,
   MAX_AVATAR_BYTES,
 } from '@/services/supabaseProfileService';
@@ -43,7 +42,6 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
   const { user, profile, applyProfileUpdate, refreshProfile } = useAuth();
   const { isDarkMode } = useAnime();
 
-  const [displayName, setDisplayName] = useState('');
   const [username, setUsername] = useState('');
   const [pickedAvatar, setPickedAvatar] = useState<PickedAvatar | null>(null);
   const [removeExistingAvatar, setRemoveExistingAvatar] = useState(false);
@@ -53,17 +51,12 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
 
   useEffect(() => {
     if (visible) {
-      const initialDisplay =
-        profile?.display_name?.trim() ||
-        profile?.username?.trim() ||
-        (user?.email ? user.email.split('@')[0] : '');
-      setDisplayName(initialDisplay);
       setUsername(profile?.username ?? '');
       setPickedAvatar(null);
       setRemoveExistingAvatar(false);
       setErrorMsg(null);
     }
-  }, [visible, profile, user?.email]);
+  }, [visible, profile]);
 
   const bg = isDarkMode ? '#121316' : '#FFFFFF';
   const cardBg = isDarkMode ? '#1C1E24' : '#F9FAFB';
@@ -73,7 +66,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
   const subCol = isDarkMode ? '#A1A1AA' : '#71717A';
 
   const previewAvatarUri = pickedAvatar?.uri || (!removeExistingAvatar ? profile?.avatar_url : null) || null;
-  const fallbackInitial = (displayName || username || user?.email || 'U')
+  const fallbackInitial = (username || user?.email || 'U')
     .slice(0, 1)
     .toUpperCase();
 
@@ -136,12 +129,6 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
     if (isSaving) return;
     setErrorMsg(null);
 
-    const displayValidation = validateDisplayName(displayName);
-    if (!displayValidation.valid) {
-      setErrorMsg(displayValidation.error ?? 'Geçersiz görünen ad.');
-      return;
-    }
-
     const usernameValidation = validateUsername(username);
     if (!usernameValidation.valid) {
       setErrorMsg(usernameValidation.error ?? 'Geçersiz kullanıcı adı.');
@@ -175,10 +162,9 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
         nextAvatarUrl = null;
       }
 
-      // 2. Update profiles.avatar_url + display_name + username
+      // 2. Update profiles.avatar_url + username
       setSaveStatus('Profil kaydediliyor...');
       const updatedProfile = await supabaseProfileService.updateProfile({
-        displayName: displayValidation.normalized,
         username: usernameValidation.normalized,
         avatarUrl: nextAvatarUrl,
       });
@@ -302,23 +288,6 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
                   <Text style={styles.errorText}>{errorMsg}</Text>
                 </View>
               )}
-
-              {/* Görünen Ad */}
-              <View style={styles.fieldGroup}>
-                <Text style={[styles.label, { color: textCol }]}>Görünen Ad</Text>
-                <TextInput
-                  value={displayName}
-                  onChangeText={setDisplayName}
-                  placeholder="Anime Sever"
-                  placeholderTextColor={subCol}
-                  maxLength={40}
-                  editable={!isSaving}
-                  style={[
-                    styles.input,
-                    { backgroundColor: inputBg, borderColor: borderCol, color: textCol },
-                  ]}
-                />
-              </View>
 
               {/* Kullanıcı Adı */}
               <View style={styles.fieldGroup}>

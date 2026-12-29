@@ -338,7 +338,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({ visible, onClose }) 
     if (isRemovingFriend) return;
     Alert.alert(
       'Arkadaşlıktan Çıkar',
-      `${friend.displayName} adlı kişiyi arkadaşlarından çıkarmak istediğine emin misin?`,
+      `@${friend.username} kullanıcısını arkadaşlarından çıkarmak istediğine emin misin?`,
       [
         { text: 'Vazgeç', style: 'cancel' },
         {
@@ -518,7 +518,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({ visible, onClose }) 
                   ]}>
                   <SimpleAvatar
                     uri={selectedFriend.avatarUrl}
-                    name={selectedFriend.displayName}
+                    name={selectedFriend.username}
                     size={56}
                     fallbackBg={inputBg}
                   />
@@ -526,13 +526,8 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({ visible, onClose }) 
                     <Text
                       style={[styles.friendSummaryName, { color: textColor }]}
                       numberOfLines={1}>
-                      {selectedFriend.displayName}
+                      @{selectedFriend.username}
                     </Text>
-                    {selectedFriend.username && (
-                      <Text style={styles.usernameAccent} numberOfLines={1}>
-                        @{selectedFriend.username}
-                      </Text>
-                    )}
                     <Text style={[styles.friendSummaryStats, { color: subColor }]}>
                       {selectedFriend.animeCount} anime · {selectedFriend.watchedEpisodes}{' '}
                       bölüm izlendi
@@ -679,7 +674,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({ visible, onClose }) 
                           style={[styles.userRow, { borderTopColor: borderCol }]}>
                           <SimpleAvatar
                             uri={u.avatarUrl}
-                            name={u.displayName}
+                            name={u.username}
                             size={40}
                             fallbackBg={inputBg}
                           />
@@ -687,13 +682,8 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({ visible, onClose }) 
                             <Text
                               style={[styles.userRowName, { color: textColor }]}
                               numberOfLines={1}>
-                              {u.displayName}
+                              @{u.username}
                             </Text>
-                            {u.username && (
-                              <Text style={[styles.userRowHandle, { color: subColor }]}>
-                                @{u.username}
-                              </Text>
-                            )}
                           </View>
 
                           {isAlreadyFriend ? (
@@ -789,7 +779,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({ visible, onClose }) 
                             style={[styles.userRow, { borderTopColor: borderCol }]}>
                             <SimpleAvatar
                               uri={req.user.avatarUrl}
-                              name={req.user.displayName}
+                              name={req.user.username}
                               size={40}
                               fallbackBg={inputBg}
                             />
@@ -797,14 +787,8 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({ visible, onClose }) 
                               <Text
                                 style={[styles.userRowName, { color: textColor }]}
                                 numberOfLines={1}>
-                                {req.user.displayName}
+                                @{req.user.username}
                               </Text>
-                              {req.user.username && (
-                                <Text
-                                  style={[styles.userRowHandle, { color: subColor }]}>
-                                  @{req.user.username}
-                                </Text>
-                              )}
                             </View>
 
                             <View style={styles.reqActions}>
@@ -867,7 +851,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({ visible, onClose }) 
                             style={[styles.userRow, { borderTopColor: borderCol }]}>
                             <SimpleAvatar
                               uri={req.user.avatarUrl}
-                              name={req.user.displayName}
+                              name={req.user.username}
                               size={40}
                               fallbackBg={inputBg}
                             />
@@ -875,14 +859,8 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({ visible, onClose }) 
                               <Text
                                 style={[styles.userRowName, { color: textColor }]}
                                 numberOfLines={1}>
-                                {req.user.displayName}
+                                @{req.user.username}
                               </Text>
-                              {req.user.username && (
-                                <Text
-                                  style={[styles.userRowHandle, { color: subColor }]}>
-                                  @{req.user.username}
-                                </Text>
-                              )}
                             </View>
 
                             <Pressable
@@ -947,7 +925,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({ visible, onClose }) 
                           ]}>
                           <SimpleAvatar
                             uri={friend.avatarUrl}
-                            name={friend.displayName}
+                            name={friend.username}
                             size={50}
                             fallbackBg={inputBg}
                           />
@@ -957,15 +935,8 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({ visible, onClose }) 
                               <Text
                                 style={[styles.friendName, { color: textColor }]}
                                 numberOfLines={1}>
-                                {friend.displayName}
+                                @{friend.username}
                               </Text>
-                              {friend.username && (
-                                <Text
-                                  style={styles.friendHandleInline}
-                                  numberOfLines={1}>
-                                  @{friend.username}
-                                </Text>
-                              )}
                             </View>
 
                             <Text style={[styles.friendStatsText, { color: subColor }]}>

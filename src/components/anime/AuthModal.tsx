@@ -14,6 +14,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '@/context/AuthContext';
 import { useAnime } from '@/context/AnimeContext';
+import { validateUsername } from '@/services/supabaseProfileService';
 import { CloseIcon } from '@/components/icons/AppIcons';
 
 export type AuthModalMode = 'login' | 'register';
@@ -35,6 +36,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const { isDarkMode } = useAnime();
 
   const [mode, setMode] = useState<AuthModalMode>(initialMode);
+  const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -51,6 +53,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       setErrorMsg(null);
       setInfoMsg(null);
       setVerificationSent(false);
+      setUsername('');
       setPassword('');
       setConfirmPassword('');
       setShowPassword(false);
@@ -97,6 +100,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
 
     if (mode === 'register') {
+      const usernameValidation = validateUsername(username);
+      if (!usernameValidation.valid) {
+        setErrorMsg(usernameValidation.error ?? 'Geçersiz kullanıcı adı.');
+        return;
+      }
       if (!confirmPassword) {
         setErrorMsg('Lütfen şifre tekrarını girin.');
         return;
@@ -110,7 +118,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setIsSubmitting(true);
     try {
       if (mode === 'register') {
-        const res = await signUp(trimmedEmail, password);
+        const res = await signUp(trimmedEmail, password, username);
         if (!res.ok) {
           setErrorMsg(res.message);
           return;
@@ -244,6 +252,27 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 {infoMsg && (
                   <View style={styles.infoBox}>
                     <Text style={styles.infoText}>{infoMsg}</Text>
+                  </View>
+                )}
+
+                {/* Username (Register only) */}
+                {mode === 'register' && (
+                  <View style={styles.fieldGroup}>
+                    <Text style={[styles.label, { color: textCol }]}>Kullanıcı Adı</Text>
+                    <TextInput
+                      value={username}
+                      onChangeText={setUsername}
+                      placeholder="anime_master"
+                      placeholderTextColor={subCol}
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      maxLength={24}
+                      editable={!isSubmitting}
+                      style={[
+                        styles.input,
+                        { backgroundColor: inputBg, borderColor: borderCol, color: textCol },
+                      ]}
+                    />
                   </View>
                 )}
 
