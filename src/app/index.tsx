@@ -19,6 +19,7 @@ import { AnimeCard } from '@/components/anime/AnimeCard';
 import { AnimeListRow } from '@/components/anime/AnimeListRow';
 import { AnimeDetailModal } from '@/components/anime/AnimeDetailModal';
 import { GuestMigrationModal } from '@/components/anime/GuestMigrationModal';
+import { UsernameSetupModal } from '@/components/anime/UsernameSetupModal';
 import { ProfileView } from '@/components/anime/ProfileView';
 import {
   CustomBottomBar,
@@ -423,6 +424,9 @@ function AnimeDashboardContent() {
 
         {/* Guest List -> Account Migration Prompt */}
         <GuestMigrationModal />
+
+        {/* Mandatory Username Setup if default user_<hex> */}
+        <UsernameSetupModal />
       </SafeAreaView>
 
       {/* Bottom Nav — outside SafeAreaView so it's never clipped */}

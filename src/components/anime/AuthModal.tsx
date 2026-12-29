@@ -14,7 +14,6 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '@/context/AuthContext';
 import { useAnime } from '@/context/AnimeContext';
-import { validateUsername } from '@/services/supabaseProfileService';
 import { CloseIcon } from '@/components/icons/AppIcons';
 
 export type AuthModalMode = 'login' | 'register';
@@ -32,11 +31,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   initialMode,
   onClose,
 }) => {
-  const { signIn, signUp, resetPassword } = useAuth();
+  const { signIn, signUp, signInWithGoogle, resetPassword } = useAuth();
   const { isDarkMode } = useAnime();
 
   const [mode, setMode] = useState<AuthModalMode>(initialMode);
-  const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -53,7 +51,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       setErrorMsg(null);
       setInfoMsg(null);
       setVerificationSent(false);
-      setUsername('');
       setPassword('');
       setConfirmPassword('');
       setShowPassword(false);
@@ -100,11 +97,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
 
     if (mode === 'register') {
-      const usernameValidation = validateUsername(username);
-      if (!usernameValidation.valid) {
-        setErrorMsg(usernameValidation.error ?? 'Geçersiz kullanıcı adı.');
-        return;
-      }
       if (!confirmPassword) {
         setErrorMsg('Lütfen şifre tekrarını girin.');
         return;
@@ -118,7 +110,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setIsSubmitting(true);
     try {
       if (mode === 'register') {
-        const res = await signUp(trimmedEmail, password, username);
+        const res = await signUp(trimmedEmail, password);
         if (!res.ok) {
           setErrorMsg(res.message);
           return;
@@ -145,6 +137,23 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         }
         onClose();
       }
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleGoogleSignIn = async () => {
+    if (isSubmitting) return;
+    setErrorMsg(null);
+    setInfoMsg(null);
+    setIsSubmitting(true);
+    try {
+      const res = await signInWithGoogle();
+      if (!res.ok) {
+        setErrorMsg(res.message);
+        return;
+      }
+      onClose();
     } finally {
       setIsSubmitting(false);
     }
@@ -252,27 +261,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 {infoMsg && (
                   <View style={styles.infoBox}>
                     <Text style={styles.infoText}>{infoMsg}</Text>
-                  </View>
-                )}
-
-                {/* Username (Register only) */}
-                {mode === 'register' && (
-                  <View style={styles.fieldGroup}>
-                    <Text style={[styles.label, { color: textCol }]}>Kullanıcı Adı</Text>
-                    <TextInput
-                      value={username}
-                      onChangeText={setUsername}
-                      placeholder="anime_master"
-                      placeholderTextColor={subCol}
-                      autoCapitalize="none"
-                      autoCorrect={false}
-                      maxLength={24}
-                      editable={!isSubmitting}
-                      style={[
-                        styles.input,
-                        { backgroundColor: inputBg, borderColor: borderCol, color: textCol },
-                      ]}
-                    />
                   </View>
                 )}
 
@@ -385,6 +373,28 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     </Text>
                   )}
                 </Pressable>
+
+                {/* Divider */}
+                <View style={styles.dividerRow}>
+                  <View style={[styles.dividerLine, { backgroundColor: borderCol }]} />
+                  <Text style={[styles.dividerText, { color: subCol }]}>veya</Text>
+                  <View style={[styles.dividerLine, { backgroundColor: borderCol }]} />
+                </View>
+
+                {/* Google OAuth Button */}
+                <Pressable
+                  onPress={handleGoogleSignIn}
+                  disabled={isSubmitting}
+                  style={({ pressed }) => [
+                    styles.googleBtn,
+                    { backgroundColor: inputBg, borderColor: borderCol },
+                    isSubmitting && styles.disabledBtn,
+                    pressed && styles.pressed,
+                  ]}>
+                  <Text style={[styles.googleBtnText, { color: textCol }]}>
+                    Google ile devam et
+                  </Text>
+                </Pressable>
               </View>
             )}
 
@@ -441,6 +451,31 @@ const styles = StyleSheet.create({
     borderRadius: 17,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  dividerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginVertical: 2,
+  },
+  dividerLine: {
+    flex: 1,
+    height: 1,
+  },
+  dividerText: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  googleBtn: {
+    height: 46,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  googleBtnText: {
+    fontSize: 14.5,
+    fontWeight: '700',
   },
   subtitle: {
     fontSize: 13.5,

@@ -51,6 +51,7 @@ export const supabase: SupabaseClient<Database> | null = isSupabaseConfigured
         autoRefreshToken: true,
         persistSession: true,
         detectSessionInUrl: false,
+        flowType: 'pkce',
       },
     })
   : null;
