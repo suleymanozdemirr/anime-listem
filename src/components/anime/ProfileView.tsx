@@ -6,6 +6,7 @@ import {
   ScrollView,
   Pressable,
   ActivityIndicator,
+  Alert,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getBottomBarInset } from '@/components/anime/CustomBottomBar';
@@ -13,7 +14,9 @@ import { useAnime } from '@/context/AnimeContext';
 import { useAuth } from '@/context/AuthContext';
 import { AuthModal, AuthModalMode } from '@/components/anime/AuthModal';
 import { EditProfileModal } from '@/components/anime/EditProfileModal';
+import { FriendsModal } from '@/components/anime/FriendsModal';
 import { UserAvatar } from '@/components/anime/UserAvatar';
+import { UsersIcon } from '@/components/icons/AppIcons';
 
 interface ProfileViewProps {
   onBack?: () => void;
@@ -29,6 +32,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onBack }) => {
   const [authModalVisible, setAuthModalVisible] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<AuthModalMode>('register');
   const [editProfileVisible, setEditProfileVisible] = useState(false);
+  const [friendsModalVisible, setFriendsModalVisible] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
 
   const textColor = isDarkMode ? '#FFFFFF' : '#18181B';
@@ -46,6 +50,21 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onBack }) => {
   const openAuthModal = (mode: AuthModalMode) => {
     setAuthModalMode(mode);
     setAuthModalVisible(true);
+  };
+
+  const handleOpenFriends = () => {
+    if (!user) {
+      Alert.alert(
+        'Giriş Gerekli',
+        'Arkadaşlar özelliğini kullanmak için giriş yapmalısınız.',
+        [
+          { text: 'Vazgeç', style: 'cancel' },
+          { text: 'Giriş Yap', onPress: () => openAuthModal('login') },
+        ]
+      );
+      return;
+    }
+    setFriendsModalVisible(true);
   };
 
   const handleSignOut = async () => {
@@ -183,6 +202,32 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onBack }) => {
         </View>
       )}
 
+      {/* Friends Navigation Button */}
+      <Pressable
+        onPress={handleOpenFriends}
+        style={({ pressed }) => [
+          styles.friendsCardBtn,
+          { backgroundColor: cardBg, borderColor: borderCol },
+          pressed && styles.pressed,
+        ]}>
+        <View style={styles.friendsCardLeft}>
+          <View style={[styles.friendsIconWrap, { backgroundColor: secondaryBtnBg }]}>
+            <UsersIcon size={18} color="#FFBE1A" />
+          </View>
+          <View>
+            <Text style={[styles.friendsCardTitle, { color: textColor }]}>
+              Arkadaşlar
+            </Text>
+            <Text style={[styles.friendsCardSub, { color: subColor }]}>
+              {user
+                ? 'Arkadaşlarını gör, istekleri yönet ve listelerini incele'
+                : 'Arkadaş eklemek ve listelerini görmek için giriş yap'}
+            </Text>
+          </View>
+        </View>
+        <Text style={[styles.friendsChevron, { color: subColor }]}>›</Text>
+      </Pressable>
+
       {/* Dynamic Watch Statistics Grid */}
       <Text style={[styles.sectionHeading, { color: textColor }]}>İzleme İstatistikleri</Text>
       <View style={styles.statsGrid}>
@@ -251,6 +296,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onBack }) => {
       <EditProfileModal
         visible={editProfileVisible}
         onClose={() => setEditProfileVisible(false)}
+      />
+
+      {/* Friends Modal */}
+      <FriendsModal
+        visible={friendsModalVisible}
+        onClose={() => setFriendsModalVisible(false)}
       />
     </ScrollView>
   );
@@ -446,6 +497,41 @@ const styles = StyleSheet.create({
   backBtnText: {
     fontSize: 13,
     fontWeight: '600',
+  },
+  friendsCardBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: 14,
+    borderRadius: 16,
+    borderWidth: 1,
+    gap: 12,
+  },
+  friendsCardLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+    gap: 12,
+  },
+  friendsIconWrap: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  friendsCardTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+  },
+  friendsCardSub: {
+    fontSize: 12,
+    marginTop: 2,
+  },
+  friendsChevron: {
+    fontSize: 22,
+    fontWeight: '600',
+    marginLeft: 4,
   },
   pressed: {
     opacity: 0.75,

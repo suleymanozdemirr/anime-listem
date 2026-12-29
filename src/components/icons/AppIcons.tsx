@@ -766,6 +766,68 @@ export const DockSmileyIcon: React.FC<{ size?: number; color?: string }> = ({
   );
 };
 
+export const UsersIcon: React.FC<IconProps> = ({ size = 18, color = '#18181B', style }) => {
+  const s = size / 18;
+  return (
+    <View style={[{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }, style]}>
+      {/* Primary person */}
+      <View
+        style={{
+          position: 'absolute',
+          top: 2 * s,
+          left: 2.5 * s,
+          width: 6 * s,
+          height: 6 * s,
+          borderRadius: 3 * s,
+          borderWidth: 1.7,
+          borderColor: color,
+        }}
+      />
+      <View
+        style={{
+          position: 'absolute',
+          bottom: 2 * s,
+          left: 0.5 * s,
+          width: 10 * s,
+          height: 5.5 * s,
+          borderTopLeftRadius: 5 * s,
+          borderTopRightRadius: 5 * s,
+          borderWidth: 1.7,
+          borderBottomWidth: 0,
+          borderColor: color,
+        }}
+      />
+      {/* Secondary person */}
+      <View
+        style={{
+          position: 'absolute',
+          top: 3.5 * s,
+          right: 2 * s,
+          width: 4.8 * s,
+          height: 4.8 * s,
+          borderRadius: 2.4 * s,
+          borderWidth: 1.6,
+          borderColor: color,
+        }}
+      />
+      <View
+        style={{
+          position: 'absolute',
+          bottom: 2 * s,
+          right: 0.5 * s,
+          width: 6.5 * s,
+          height: 4.5 * s,
+          borderTopRightRadius: 4 * s,
+          borderWidth: 1.6,
+          borderBottomWidth: 0,
+          borderLeftWidth: 0,
+          borderColor: color,
+        }}
+      />
+    </View>
+  );
+};
+
 export const LogoBadge: React.FC<{ size?: number }> = ({ size = 26 }) => (
   <View
     style={[
