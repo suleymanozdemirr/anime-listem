@@ -108,7 +108,12 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
     });
   }, [entries, isInMyList]);
 
-  const renderHeader = () => (
+  const keyExtractor = useCallback(
+    (entry: ScheduleAnimeEntry) => entry.anime.id,
+    []
+  );
+
+  const renderHeader = useCallback(() => (
     <View>
       {typeof ListHeaderComponent === 'function'
         ? ListHeaderComponent()
@@ -150,9 +155,9 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
         })}
       </ScrollView>
     </View>
-  );
+  ), [ListHeaderComponent, borderCol, selectedDay, subColor, surfaceBg, textColor]);
 
-  const renderItem = ({ item }: { item: ScheduleAnimeEntry }) => {
+  const renderItem = useCallback(({ item }: { item: ScheduleAnimeEntry }) => {
     const inList = isInMyList(item.anime.id);
     const displayAnime = inList
       ? getAnimeFromList(item.anime.id) || item.anime
@@ -216,16 +221,20 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
         </View>
       </Pressable>
     );
-  };
+  }, [borderCol, cardBg, getAnimeFromList, isInMyList, onSelectAnime, subColor, surfaceBg, textColor]);
 
   return (
     <FlatList
       data={isLoading || errorMsg ? [] : sortedEntries}
-      keyExtractor={(entry) => entry.anime.id}
+      keyExtractor={keyExtractor}
       renderItem={renderItem}
       ListHeaderComponent={renderHeader}
       contentContainerStyle={[styles.container, { paddingBottom: bottomPadding }]}
       showsVerticalScrollIndicator={false}
+      initialNumToRender={8}
+      maxToRenderPerBatch={6}
+      windowSize={5}
+      removeClippedSubviews
       refreshControl={
         <RefreshControl
           refreshing={isRefreshing}

@@ -370,80 +370,88 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({ visible, onClose }) 
     );
   };
 
-  const renderFriendAnimeRow = ({ item }: { item: FriendAnimeItem }) => {
-    const statusInfo = STATUS_META[item.status] || STATUS_META.plan_to_watch;
-    const totalEpText = item.episodes > 0 ? String(item.episodes) : '??';
-    const addedDate = formatTurkishDate(item.createdAt);
+  const friendKeyExtractor = useCallback(
+    (item: FriendAnimeItem, idx: number) => `${item.id}-${idx}`,
+    []
+  );
 
-    return (
-      <View
-        style={[
-          styles.animeRow,
-          { backgroundColor: cardBg, borderColor: borderCol },
-        ]}>
+  const renderFriendAnimeRow = useCallback(
+    ({ item }: { item: FriendAnimeItem }) => {
+      const statusInfo = STATUS_META[item.status] || STATUS_META.plan_to_watch;
+      const totalEpText = item.episodes > 0 ? String(item.episodes) : '??';
+      const addedDate = formatTurkishDate(item.createdAt);
+
+      return (
         <View
           style={[
-            styles.animePosterWrap,
-            { backgroundColor: inputBg, borderColor: borderCol },
+            styles.animeRow,
+            { backgroundColor: cardBg, borderColor: borderCol },
           ]}>
-          {item.image ? (
-            <Image
-              source={{ uri: item.image }}
-              style={styles.animePoster}
-              contentFit="cover"
-            />
-          ) : (
-            <Text style={[styles.posterFallback, { color: subColor }]}>
-              {item.title.slice(0, 2).toUpperCase()}
+          <View
+            style={[
+              styles.animePosterWrap,
+              { backgroundColor: inputBg, borderColor: borderCol },
+            ]}>
+            {item.image ? (
+              <Image
+                source={{ uri: item.image }}
+                style={styles.animePoster}
+                contentFit="cover"
+              />
+            ) : (
+              <Text style={[styles.posterFallback, { color: subColor }]}>
+                {item.title.slice(0, 2).toUpperCase()}
+              </Text>
+            )}
+          </View>
+
+          <View style={styles.animeRowInfo}>
+            <Text style={[styles.animeTitle, { color: textColor }]} numberOfLines={2}>
+              {item.title}
             </Text>
-          )}
-        </View>
 
-        <View style={styles.animeRowInfo}>
-          <Text style={[styles.animeTitle, { color: textColor }]} numberOfLines={2}>
-            {item.title}
-          </Text>
+            <View style={styles.animeMetaRow}>
+              <View
+                style={[
+                  styles.statusPill,
+                  { backgroundColor: `${statusInfo.color}22` },
+                ]}>
+                <Text style={[styles.statusPillText, { color: statusInfo.color }]}>
+                  {statusInfo.label}
+                </Text>
+              </View>
 
-          <View style={styles.animeMetaRow}>
-            <View
-              style={[
-                styles.statusPill,
-                { backgroundColor: `${statusInfo.color}22` },
-              ]}>
-              <Text style={[styles.statusPillText, { color: statusInfo.color }]}>
-                {statusInfo.label}
+              <Text style={[styles.animeMetaText, { color: subColor }]}>
+                {item.watchedEpisodes} / {totalEpText} bölüm
               </Text>
             </View>
 
-            <Text style={[styles.animeMetaText, { color: subColor }]}>
-              {item.watchedEpisodes} / {totalEpText} bölüm
-            </Text>
-          </View>
-
-          <View style={styles.animeBottomRow}>
-            {item.myScore > 0 ? (
-              <View style={styles.scoreBadge}>
-                <StarIcon size={11} color="#FFBE1A" />
-                <Text style={[styles.scoreText, { color: textColor }]}>
-                  {item.myScore}/10
+            <View style={styles.animeBottomRow}>
+              {item.myScore > 0 ? (
+                <View style={styles.scoreBadge}>
+                  <StarIcon size={11} color="#FFBE1A" />
+                  <Text style={[styles.scoreText, { color: textColor }]}>
+                    {item.myScore}/10
+                  </Text>
+                </View>
+              ) : (
+                <Text style={[styles.animeMetaText, { color: subColor }]}>
+                  Puan yok
                 </Text>
-              </View>
-            ) : (
-              <Text style={[styles.animeMetaText, { color: subColor }]}>
-                Puan yok
-              </Text>
-            )}
+              )}
 
-            {addedDate ? (
-              <Text style={[styles.animeDateText, { color: subColor }]}>
-                Eklendi: {addedDate}
-              </Text>
-            ) : null}
+              {addedDate ? (
+                <Text style={[styles.animeDateText, { color: subColor }]}>
+                  Eklendi: {addedDate}
+                </Text>
+              ) : null}
+            </View>
           </View>
         </View>
-      </View>
-    );
-  };
+      );
+    },
+    [borderCol, cardBg, inputBg, subColor, textColor]
+  );
 
   return (
     <Modal
@@ -496,8 +504,12 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({ visible, onClose }) 
 
             <FlatList
               data={friendList}
-              keyExtractor={(item, idx) => `${item.id}-${idx}`}
+              keyExtractor={friendKeyExtractor}
               renderItem={renderFriendAnimeRow}
+              initialNumToRender={8}
+              maxToRenderPerBatch={6}
+              windowSize={5}
+              removeClippedSubviews
               contentContainerStyle={[
                 styles.detailListContent,
                 { paddingBottom: Math.max(24, insets.bottom + 16) },
