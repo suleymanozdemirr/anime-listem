@@ -17,11 +17,18 @@ interface AnimeCardProps {
 }
 
 const AnimeCardComponent: React.FC<AnimeCardProps> = ({ anime, onPress }) => {
-  const { isDarkMode, isInMyList, getAnimeFromList, incrementWatched, toggleFavorite } =
-    useAnime();
+  const {
+    isDarkMode,
+    isInMyList,
+    getAnimeFromList,
+    addToList,
+    incrementWatched,
+    toggleFavorite,
+  } = useAnime();
 
   const [imageLoading, setImageLoading] = useState(true);
   const [imageFailed, setImageFailed] = useState(false);
+  const [favNotice, setFavNotice] = useState<string | null>(null);
 
   const textColor = isDarkMode ? '#F4F4F5' : '#18181B';
   const metaColor = isDarkMode ? '#A1A1AA' : '#71717A';
@@ -97,28 +104,43 @@ const AnimeCardComponent: React.FC<AnimeCardProps> = ({ anime, onPress }) => {
           <Text style={styles.scoreText}>{scoreText}</Text>
         </View>
 
-        {/* Top-Left Favorite Toggle (when in user's list) */}
-        {inList && (
-          <Pressable
-            style={({ pressed }) => [
-              styles.favButton,
-              pressed && { opacity: 0.72 },
-            ]}
-            hitSlop={8}
-            onPress={(e) => {
-              e.stopPropagation?.();
+        {/* Top-Left Favorite Toggle */}
+        <Pressable
+          style={({ pressed }) => [
+            styles.favButton,
+            pressed && { opacity: 0.72 },
+          ]}
+          hitSlop={8}
+          onPress={(e) => {
+            e.stopPropagation?.();
+            if (inList) {
+              const nextFav = !displayItem.isFavorite;
               toggleFavorite(displayItem.id);
-            }}
-            accessibilityRole="button"
-            accessibilityLabel={
-              displayItem.isFavorite ? 'Favorilerden çıkar' : 'Favorilere ekle'
-            }>
-            <HeartIcon
-              size={14}
-              color={displayItem.isFavorite ? '#EF4444' : '#FFFFFF'}
-              filled={displayItem.isFavorite}
-            />
-          </Pressable>
+              setFavNotice(nextFav ? 'Favorilere eklendi' : 'Favorilerden çıkarıldı');
+            } else {
+              addToList(anime, 'plan_to_watch', 0, 0, {
+                isFavorite: true,
+                currentSeason: Math.max(1, anime.currentSeason ?? 1),
+              });
+              setFavNotice('Favorilere eklendi');
+            }
+            setTimeout(() => setFavNotice(null), 1800);
+          }}
+          accessibilityRole="button"
+          accessibilityLabel={
+            displayItem.isFavorite ? 'Favorilerden çıkar' : 'Favorilere ekle'
+          }>
+          <HeartIcon
+            size={14}
+            color={displayItem.isFavorite ? '#EF4444' : '#FFFFFF'}
+            filled={displayItem.isFavorite}
+          />
+        </Pressable>
+
+        {favNotice && (
+          <View style={styles.favNoticePill}>
+            <Text style={styles.favNoticeText}>{favNotice}</Text>
+          </View>
         )}
 
         {/* Watched Progress Bar on poster bottom (only if in list) */}
@@ -324,6 +346,22 @@ const styles = StyleSheet.create({
   },
   completedTagText: {
     fontSize: 10,
+    fontWeight: '700',
+  },
+  favNoticePill: {
+    position: 'absolute',
+    bottom: 10,
+    left: 8,
+    right: 8,
+    backgroundColor: 'rgba(18, 19, 22, 0.88)',
+    borderRadius: 8,
+    paddingVertical: 4,
+    paddingHorizontal: 6,
+    alignItems: 'center',
+  },
+  favNoticeText: {
+    color: '#FFFFFF',
+    fontSize: 10.5,
     fontWeight: '700',
   },
 });

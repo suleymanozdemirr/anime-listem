@@ -226,13 +226,19 @@ export const AnimeDetailModal: React.FC<AnimeDetailModalProps> = ({
               style={({ pressed }) => [styles.iconBtn, pressed && styles.pressed]}
               onPress={() => {
                 if (inList) {
+                  const nextFav = !currentItem.isFavorite;
                   toggleFavorite(anime.id);
+                  setSaveSuccessMsg(
+                    nextFav ? 'Favorilere eklendi' : 'Favorilerden çıkarıldı'
+                  );
                 } else {
-                  addToList(anime, status, watched, myScore, {
+                  addToList(anime, 'plan_to_watch', 0, 0, {
                     isFavorite: true,
                     currentSeason: Math.max(1, anime.currentSeason ?? 1),
                   });
+                  setSaveSuccessMsg('Favorilere eklendi');
                 }
+                setTimeout(() => setSaveSuccessMsg(null), 2000);
               }}
               hitSlop={8}>
               <HeartIcon
