@@ -266,8 +266,64 @@ export type ScheduleDayFilter =
 
 export interface ScheduleAnimeEntry {
   anime: AnimeItem;
+  broadcastDay: string | null;
   broadcastTime: string | null;
   broadcastString: string | null;
+  localDay: ScheduleDayFilter | null;
+  localTime: string | null;
+}
+
+const JS_WEEKDAYS: ScheduleDayFilter[] = [
+  'sunday',
+  'monday',
+  'tuesday',
+  'wednesday',
+  'thursday',
+  'friday',
+  'saturday',
+];
+
+function parseJstDayIndex(dayStr?: string | null): number | null {
+  if (!dayStr) return null;
+  const norm = dayStr.trim().toLowerCase().replace(/s$/, '');
+  const idx = JS_WEEKDAYS.indexOf(norm as ScheduleDayFilter);
+  return idx >= 0 ? idx : null;
+}
+
+export function convertJstBroadcastToLocal(
+  dayStr?: string | null,
+  timeStr?: string | null
+): { localDay: ScheduleDayFilter | null; localTime: string | null } {
+  const jstDayIdx = parseJstDayIndex(dayStr);
+  if (jstDayIdx === null) {
+    return { localDay: null, localTime: null };
+  }
+
+  if (!timeStr) {
+    return { localDay: JS_WEEKDAYS[jstDayIdx], localTime: null };
+  }
+
+  const match = timeStr.trim().match(/^(\d{1,2}):(\d{2})$/);
+  if (!match) {
+    return { localDay: JS_WEEKDAYS[jstDayIdx], localTime: null };
+  }
+
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) {
+    return { localDay: JS_WEEKDAYS[jstDayIdx], localTime: null };
+  }
+
+  // Reference week: 2024-01-07 is Sunday (0). JST is fixed UTC+9 (no DST).
+  const utcMs = Date.UTC(2024, 0, 7 + jstDayIdx, hours - 9, minutes);
+  const localDate = new Date(utcMs);
+
+  const localDay = JS_WEEKDAYS[localDate.getDay()] ?? null;
+  const localTime = `${String(localDate.getHours()).padStart(2, '0')}:${String(
+    localDate.getMinutes()
+  ).padStart(2, '0')}`;
+
+  return { localDay, localTime };
 }
 
 export const tenraiApi = {
@@ -407,7 +463,7 @@ export const tenraiApi = {
   },
 
   /**
-   * Fetches weekly broadcast schedules, optionally filtered by day.
+   * Fetches weekly broadcast schedules, optionally filtered by JST day.
    */
   async getSchedules(day?: ScheduleDayFilter): Promise<ScheduleAnimeEntry[]> {
     const path = day
@@ -416,11 +472,59 @@ export const tenraiApi = {
     const response = await fetchFromApi<TenraiAnimeResponse>(path);
     return (response.data || [])
       .filter((item) => item && item.mal_id != null)
-      .map((item) => ({
-        anime: mapTenraiToAnimeItem(item, 'plan_to_watch'),
-        broadcastTime: item.broadcast?.time ?? null,
-        broadcastString: item.broadcast?.string ?? null,
-      }));
+      .map((item) => {
+        const broadcastDay = item.broadcast?.day ?? null;
+        const broadcastTime = item.broadcast?.time ?? null;
+        const { localDay, localTime } = convertJstBroadcastToLocal(
+          broadcastDay,
+          broadcastTime
+        );
+        return {
+          anime: mapTenraiToAnimeItem(item, 'plan_to_watch'),
+          broadcastDay,
+          broadcastTime,
+          broadcastString: item.broadcast?.string ?? null,
+          localDay,
+          localTime,
+        };
+      });
+  },
+
+  /**
+   * Fetches schedules for a device-local weekday by converting JST (UTC+9)
+   * broadcast times and shifting across adjacent JST days when needed.
+   */
+  async getLocalScheduleForDay(
+    targetLocalDay: ScheduleDayFilter
+  ): Promise<ScheduleAnimeEntry[]> {
+    const idx = JS_WEEKDAYS.indexOf(targetLocalDay);
+    const prevDay = JS_WEEKDAYS[(idx + 6) % 7];
+    const nextDay = JS_WEEKDAYS[(idx + 1) % 7];
+
+    // Device local offset in minutes relative to UTC (e.g. +180 for TRT) vs JST (+540)
+    const diffFromJstMinutes = -new Date().getTimezoneOffset() - 9 * 60;
+    const jstDaysToFetch: ScheduleDayFilter[] =
+      diffFromJstMinutes < 0
+        ? [targetLocalDay, nextDay]
+        : diffFromJstMinutes > 0
+          ? [prevDay, targetLocalDay]
+          : [targetLocalDay];
+
+    const batches = await Promise.all(
+      jstDaysToFetch.map((d) => this.getSchedules(d))
+    );
+
+    const seen = new Set<string>();
+    const results: ScheduleAnimeEntry[] = [];
+    for (const batch of batches) {
+      for (const entry of batch) {
+        if (entry.localDay !== targetLocalDay) continue;
+        if (seen.has(entry.anime.id)) continue;
+        seen.add(entry.anime.id);
+        results.push(entry);
+      }
+    }
+    return results;
   },
 
   /**

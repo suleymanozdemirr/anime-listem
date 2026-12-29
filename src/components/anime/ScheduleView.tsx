@@ -81,7 +81,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
       }
       setErrorMsg(null);
       try {
-        const data = await tenraiApi.getSchedules(day);
+        const data = await tenraiApi.getLocalScheduleForDay(day);
         setEntries(data);
       } catch (err: unknown) {
         setErrorMsg(
@@ -203,7 +203,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
           </View>
 
           <Text style={styles.showTime} numberOfLines={1}>
-            {item.broadcastTime ? `${item.broadcastTime} (JST)` : item.broadcastString || 'Saat belirtilmedi'}
+            {item.localTime || item.broadcastTime || 'Saat belirtilmedi'}
           </Text>
 
           <View style={styles.scoreRow}>
