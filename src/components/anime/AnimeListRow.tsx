@@ -45,16 +45,12 @@ const AnimeListRowComponent: React.FC<AnimeListRowProps> = ({ anime, onPress }) 
     item.episodes === 0 || item.watchedEpisodes < item.episodes;
 
   const displayScore =
-    item.myScore && item.myScore > 0
-      ? item.myScore
-      : item.score > 0
-        ? Number(item.score.toFixed(1))
-        : '—';
+    item.myScore && item.myScore > 0 ? item.myScore : '-';
   const totalEpText = item.episodes > 0 ? `${item.episodes}` : '??';
   const yearPart = item.year > 0 ? ` · ${item.year}` : '';
   const seasonPart = item.season ? ` ${item.season}` : '';
   const metaLeft = `${item.format}${yearPart}${seasonPart}`;
-  const statusRight = item.airing ? 'Yayında' : statusInfo.label;
+  const statusRight = statusInfo.label;
 
   const rowBg = isDarkMode ? '#121316' : '#FFFFFF';
   const dividerCol = isDarkMode ? '#22242A' : '#ECEEF2';

@@ -136,18 +136,7 @@ export const ListsHeader: React.FC<ListsHeaderProps> = ({
     <View style={styles.container}>
       {showEntriesSummary ? (
         <>
-          {/* Left: Selected Category Label */}
-          <Pressable
-            style={({ pressed }) => [styles.categoryPill, pressed && styles.pressed]}
-            onPress={() => setIsFilterModalOpen(true)}
-            hitSlop={6}>
-            <Text style={[styles.categoryText, { color: textColor }]} numberOfLines={1}>
-              {STATUS_LABELS[statusFilter]}
-            </Text>
-            <ChevronDownIcon size={11} color={subTextColor} />
-          </Pressable>
-
-          {/* Center: Stats icon + X Entries */}
+          {/* Left: Stats icon + X Kayıt */}
           <View style={styles.entriesCenter}>
             <StatsBarIcon size={15} color={accentBlue} />
             <Text style={[styles.entriesText, { color: accentBlue }]}>
