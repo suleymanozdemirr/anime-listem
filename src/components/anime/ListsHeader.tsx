@@ -10,7 +10,7 @@ import {
   TextInput,
 } from 'react-native';
 import { useAnime } from '@/context/AnimeContext';
-import { AnimeStatus, SortOption } from '@/types/anime';
+import { AnimeStatus, ListSortOption, SortOption } from '@/types/anime';
 import {
   ChevronDownIcon,
   FilterIcon,
@@ -20,6 +20,15 @@ import {
   SearchIcon,
   CloseIcon,
 } from '@/components/icons/AppIcons';
+
+const LIST_SORT_OPTIONS: { id: ListSortOption; label: string }[] = [
+  { id: 'status', label: 'Duruma göre' },
+  { id: 'title', label: 'Alfabetik' },
+  { id: 'my_score', label: 'Puanım' },
+  { id: 'watched_episodes', label: 'İzlenen bölüm' },
+  { id: 'air_date', label: 'Yayın tarihi' },
+  { id: 'updated_at', label: 'Son güncelleme' },
+];
 
 const SORT_LABELS: Record<SortOption, string> = {
   score_desc: 'Puan (Azalan)',
@@ -86,6 +95,8 @@ export const ListsHeader: React.FC<ListsHeaderProps> = ({
   const {
     sortOption,
     setSortOption,
+    listSortOption,
+    setListSortOption,
     selectedGenres,
     toggleGenre,
     clearGenres,
@@ -144,21 +155,72 @@ export const ListsHeader: React.FC<ListsHeaderProps> = ({
             </Text>
           </View>
 
-          {/* Right: Filter & Sort Sliders Button */}
-          <Pressable
-            style={({ pressed }) => [styles.slidersButton, pressed && styles.pressed]}
-            onPress={() => setIsFilterModalOpen(true)}
-            hitSlop={10}
-            accessibilityRole="button"
-            accessibilityLabel="Filtrele ve sırala">
-            <FilterSlidersIcon
-              size={18}
-              color={hasActiveFilter ? accentPurple : textColor}
-            />
-            {hasActiveFilter && (
-              <View style={[styles.filterDot, { backgroundColor: accentPurple }]} />
+          {/* Right: Simple Sort Dropdown Trigger */}
+          <View style={styles.sortMenuAnchor}>
+            <Pressable
+              style={({ pressed }) => [styles.slidersButton, pressed && styles.pressed]}
+              onPress={() => setIsFilterModalOpen((prev) => !prev)}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel="Sıralama menüsü">
+              <FilterSlidersIcon size={18} color={textColor} />
+            </Pressable>
+
+            {isFilterModalOpen && (
+              <Modal
+                visible={isFilterModalOpen}
+                transparent
+                animationType="fade"
+                onRequestClose={() => setIsFilterModalOpen(false)}>
+                <TouchableWithoutFeedback onPress={() => setIsFilterModalOpen(false)}>
+                  <View style={styles.dropdownBackdrop}>
+                    <TouchableWithoutFeedback>
+                      <View
+                        style={[
+                          styles.dropdownMenu,
+                          { backgroundColor: cardBg, borderColor: borderCol },
+                        ]}>
+                        {LIST_SORT_OPTIONS.map((opt, index) => {
+                          const isSelected = listSortOption === opt.id;
+                          const isLast = index === LIST_SORT_OPTIONS.length - 1;
+                          return (
+                            <Pressable
+                              key={opt.id}
+                              onPress={() => {
+                                setListSortOption(opt.id);
+                                setIsFilterModalOpen(false);
+                              }}
+                              style={({ pressed }) => [
+                                styles.dropdownRow,
+                                !isLast && {
+                                  borderBottomWidth: 1,
+                                  borderBottomColor: borderCol,
+                                  borderStyle: 'dotted',
+                                },
+                                pressed && styles.pressed,
+                              ]}>
+                              <Text style={[styles.dropdownLabel, { color: textColor }]}>
+                                {opt.label}
+                              </Text>
+                              <View
+                                style={[
+                                  styles.radioOuter,
+                                  {
+                                    borderColor: isSelected ? '#FFBE1A' : subTextColor,
+                                  },
+                                ]}>
+                                {isSelected && <View style={styles.radioInner} />}
+                              </View>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+                    </TouchableWithoutFeedback>
+                  </View>
+                </TouchableWithoutFeedback>
+              </Modal>
             )}
-          </Pressable>
+          </View>
         </>
       ) : (
         <>
@@ -195,7 +257,8 @@ export const ListsHeader: React.FC<ListsHeaderProps> = ({
         </>
       )}
 
-      {/* Modern Multi-Criteria Filter & Sort Modal */}
+      {/* Modern Multi-Criteria Filter & Sort Modal (Home discovery only) */}
+      {!showEntriesSummary && (
       <Modal
         visible={isFilterModalOpen}
         transparent
@@ -431,6 +494,7 @@ export const ListsHeader: React.FC<ListsHeaderProps> = ({
           </View>
         </TouchableWithoutFeedback>
       </Modal>
+      )}
     </View>
   );
 };
@@ -514,6 +578,51 @@ const styles = StyleSheet.create({
   },
   pressed: {
     opacity: 0.72,
+  },
+  sortMenuAnchor: {
+    position: 'relative',
+  },
+  dropdownBackdrop: {
+    flex: 1,
+    alignItems: 'flex-end',
+    paddingTop: 156,
+    paddingRight: 16,
+  },
+  dropdownMenu: {
+    width: 210,
+    borderRadius: 14,
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 4,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.22,
+    shadowRadius: 12,
+    elevation: 8,
+  },
+  dropdownRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 12,
+  },
+  dropdownLabel: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  radioOuter: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  radioInner: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#FFBE1A',
   },
   modalOverlay: {
     flex: 1,

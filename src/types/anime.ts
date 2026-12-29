@@ -17,6 +17,14 @@ export type SortOption =
   | 'episodes_desc'
   | 'progress_desc';
 
+export type ListSortOption =
+  | 'status'
+  | 'title'
+  | 'my_score'
+  | 'watched_episodes'
+  | 'air_date'
+  | 'updated_at';
+
 /** Catalog metadata fetched from Tenrai API (never holds user tracking state). */
 export interface AnimeCatalogItem {
   id: string;

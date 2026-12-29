@@ -4,6 +4,24 @@ import { useAuth } from '@/context/AuthContext';
 
 const GUEST_LIST_STORAGE_KEY = 'animelistem.guest_list.v1';
 const GUEST_DIRTY_STORAGE_KEY = 'animelistem.guest_dirty.v1';
+const LIST_SORT_STORAGE_KEY = 'animelistem.list_sort.v1';
+
+const VALID_LIST_SORTS: ListSortOption[] = [
+  'status',
+  'title',
+  'my_score',
+  'watched_episodes',
+  'air_date',
+  'updated_at',
+];
+
+const STATUS_SORT_ORDER: Record<AnimeItem['status'], number> = {
+  watching: 0,
+  completed: 1,
+  plan_to_watch: 2,
+  on_hold: 3,
+  dropped: 4,
+};
 
 const isWebSSR = (): boolean =>
   Platform.OS === 'web' && typeof window === 'undefined';
@@ -68,6 +86,7 @@ function toFriendlyListError(err: unknown, fallback: string): string {
 import {
   AnimeItem,
   AnimeStatus,
+  ListSortOption,
   ListStats,
   mergeCatalogWithUserTracking,
   computeEpisodeProgress,
@@ -111,6 +130,7 @@ interface AnimeContextType {
   // Filters & Sorting
   statusFilter: AnimeStatus;
   sortOption: SortOption;
+  listSortOption: ListSortOption;
   selectedGenres: string[];
   listSearchQuery: string;
   allGenres: string[];
@@ -124,6 +144,7 @@ interface AnimeContextType {
   // Actions
   setStatusFilter: (status: AnimeStatus) => void;
   setSortOption: (sort: SortOption) => void;
+  setListSortOption: (sort: ListSortOption) => void;
   toggleSearchGenre: (genreId: number) => void;
   executeSearch: () => Promise<void>;
   loadMoreSearch: () => Promise<void>;
@@ -220,9 +241,28 @@ export const AnimeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   // Filters & Display
   const [statusFilter, setStatusFilter] = useState<AnimeStatus>('all');
   const [sortOption, setSortOption] = useState<SortOption>('score_desc');
+  const [listSortOption, setListSortOptionState] = useState<ListSortOption>('status');
   const [selectedGenres, setSelectedGenres] = useState<string[]>([]);
   const [listSearchQuery, setListSearchQuery] = useState<string>('');
   const [isDarkMode, setIsDarkMode] = useState<boolean>(true);
+
+  useEffect(() => {
+    if (isWebSSR()) return;
+    AsyncStorage.getItem(LIST_SORT_STORAGE_KEY)
+      .then((saved) => {
+        if (saved && VALID_LIST_SORTS.includes(saved as ListSortOption)) {
+          setListSortOptionState(saved as ListSortOption);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const setListSortOption = useCallback((next: ListSortOption) => {
+    setListSortOptionState(next);
+    if (!isWebSSR()) {
+      AsyncStorage.setItem(LIST_SORT_STORAGE_KEY, next).catch(() => {});
+    }
+  }, []);
 
   // Load Catalog from Tenrai API
   const loadTenraiCatalog = useCallback(async (forceRefresh = false) => {
@@ -1088,8 +1128,32 @@ export const AnimeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }
       return true;
     });
-    return sortList(filtered);
-  }, [myList, statusFilter, selectedGenres, listSearchQuery, sortList]);
+    return [...filtered].sort((a, b) => {
+      switch (listSortOption) {
+        case 'status':
+          return (
+            (STATUS_SORT_ORDER[a.status] ?? 99) -
+              (STATUS_SORT_ORDER[b.status] ?? 99) ||
+            a.title.localeCompare(b.title)
+          );
+        case 'title':
+          return a.title.localeCompare(b.title);
+        case 'my_score':
+          return (b.myScore ?? 0) - (a.myScore ?? 0);
+        case 'watched_episodes':
+          return (b.watchedEpisodes ?? 0) - (a.watchedEpisodes ?? 0);
+        case 'air_date':
+          return (b.year ?? 0) - (a.year ?? 0);
+        case 'updated_at': {
+          const tA = a.updatedAt ? new Date(a.updatedAt).getTime() : 0;
+          const tB = b.updatedAt ? new Date(b.updatedAt).getTime() : 0;
+          return tB - tA;
+        }
+        default:
+          return 0;
+      }
+    });
+  }, [myList, statusFilter, selectedGenres, listSearchQuery, listSortOption]);
 
   // Filtered Catalog for "Home" (combines multi-genre OR filter and sorting)
   const filteredCatalog = useMemo(() => {
@@ -1140,6 +1204,7 @@ export const AnimeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       myListError,
       statusFilter,
       sortOption,
+      listSortOption,
       selectedGenres,
       listSearchQuery,
       allGenres,
@@ -1149,6 +1214,7 @@ export const AnimeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       toggleTheme,
       setStatusFilter,
       setSortOption,
+      setListSortOption,
       toggleSearchGenre,
       executeSearch,
       loadMoreSearch,
@@ -1200,6 +1266,7 @@ export const AnimeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       myListError,
       statusFilter,
       sortOption,
+      listSortOption,
       selectedGenres,
       listSearchQuery,
       allGenres,
@@ -1207,6 +1274,7 @@ export const AnimeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       statusCounts,
       isDarkMode,
       toggleTheme,
+      setListSortOption,
       toggleSearchGenre,
       executeSearch,
       loadMoreSearch,
