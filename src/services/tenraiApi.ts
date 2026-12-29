@@ -255,6 +255,21 @@ export function normalizeSearchQuery(query: string): string {
   return query.replace(/ı/g, 'i').replace(/İ/g, 'I').trim();
 }
 
+export type ScheduleDayFilter =
+  | 'monday'
+  | 'tuesday'
+  | 'wednesday'
+  | 'thursday'
+  | 'friday'
+  | 'saturday'
+  | 'sunday';
+
+export interface ScheduleAnimeEntry {
+  anime: AnimeItem;
+  broadcastTime: string | null;
+  broadcastString: string | null;
+}
+
 export const tenraiApi = {
   clearCache(): void {
     responseCache.clear();
@@ -392,11 +407,20 @@ export const tenraiApi = {
   },
 
   /**
-   * Fetches weekly broadcast schedules
+   * Fetches weekly broadcast schedules, optionally filtered by day.
    */
-  async getSchedules(): Promise<TenraiAnimeItem[]> {
-    const response = await fetchFromApi<TenraiAnimeResponse>('/schedules?limit=25');
-    return (response.data || []).filter((item) => item && item.mal_id != null);
+  async getSchedules(day?: ScheduleDayFilter): Promise<ScheduleAnimeEntry[]> {
+    const path = day
+      ? `/schedules?filter=${day}&limit=25`
+      : '/schedules?limit=25';
+    const response = await fetchFromApi<TenraiAnimeResponse>(path);
+    return (response.data || [])
+      .filter((item) => item && item.mal_id != null)
+      .map((item) => ({
+        anime: mapTenraiToAnimeItem(item, 'plan_to_watch'),
+        broadcastTime: item.broadcast?.time ?? null,
+        broadcastString: item.broadcast?.string ?? null,
+      }));
   },
 
   /**

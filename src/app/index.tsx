@@ -20,6 +20,7 @@ import { AnimeListRow } from '@/components/anime/AnimeListRow';
 import { AnimeDetailModal } from '@/components/anime/AnimeDetailModal';
 import { GuestMigrationModal } from '@/components/anime/GuestMigrationModal';
 import { UsernameSetupModal } from '@/components/anime/UsernameSetupModal';
+import { ScheduleView } from '@/components/anime/ScheduleView';
 import { ProfileView } from '@/components/anime/ProfileView';
 import {
   CustomBottomBar,
@@ -63,6 +64,7 @@ function AnimeDashboardContent() {
   } = useAnime();
 
   const [currentTab, setCurrentTab] = useState<NavTabId>('home');
+  const [homeSection, setHomeSection] = useState<'catalog' | 'schedule'>('catalog');
   const [selectedAnime, setSelectedAnime] = useState<AnimeItem | null>(null);
   const [isPickingLucky, setIsPickingLucky] = useState(false);
   const [luckyError, setLuckyError] = useState<string | null>(null);
@@ -107,11 +109,83 @@ function AnimeDashboardContent() {
     setCurrentTab('profile');
   }, []);
 
+  const renderHomeSwitcher = useCallback(
+    () => (
+      <View
+        style={[
+          styles.homeSwitcherRow,
+          {
+            backgroundColor: isDarkMode ? '#1E2026' : '#F4F4F5',
+            borderColor: isDarkMode ? '#2E323C' : '#E5E7EB',
+          },
+        ]}>
+        <Pressable
+          onPress={() => setHomeSection('catalog')}
+          style={[
+            styles.homeSwitchBtn,
+            homeSection === 'catalog' && styles.homeSwitchBtnActive,
+          ]}>
+          <Text
+            style={[
+              styles.homeSwitchText,
+              {
+                color:
+                  homeSection === 'catalog'
+                    ? '#18181B'
+                    : isDarkMode
+                      ? '#A1A1AA'
+                      : '#71717A',
+              },
+              homeSection === 'catalog' && styles.homeSwitchTextActive,
+            ]}>
+            Öne Çıkanlar
+          </Text>
+        </Pressable>
+        <Pressable
+          onPress={() => setHomeSection('schedule')}
+          style={[
+            styles.homeSwitchBtn,
+            homeSection === 'schedule' && styles.homeSwitchBtnActive,
+          ]}>
+          <Text
+            style={[
+              styles.homeSwitchText,
+              {
+                color:
+                  homeSection === 'schedule'
+                    ? '#18181B'
+                    : isDarkMode
+                      ? '#A1A1AA'
+                      : '#71717A',
+              },
+              homeSection === 'schedule' && styles.homeSwitchTextActive,
+            ]}>
+            Takvim
+          </Text>
+        </Pressable>
+      </View>
+    ),
+    [homeSection, isDarkMode]
+  );
+
+  const renderScheduleHeader = useCallback(
+    () => (
+      <View style={styles.scheduleHeaderBleed}>
+        <Header onProfilePress={handleProfilePress} />
+        {renderHomeSwitcher()}
+      </View>
+    ),
+    [handleProfilePress, renderHomeSwitcher]
+  );
+
   const renderListHeader = useCallback(
     () => (
       <View>
         {/* Top Bar with app icon, theme switcher, and avatar */}
         <Header onProfilePress={handleProfilePress} />
+
+        {/* Home section switcher (Öne Çıkanlar / Takvim) */}
+        {currentTab === 'home' && renderHomeSwitcher()}
 
         {/* Search Bar & Category Chips shown exclusively on Ara tab */}
         {ENABLE_SEARCH_TAB && currentTab === 'search' && (
@@ -131,7 +205,7 @@ function AnimeDashboardContent() {
         )}
       </View>
     ),
-    [currentTab, displayData.length, handleProfilePress, headerTitle]
+    [currentTab, displayData.length, handleProfilePress, headerTitle, renderHomeSwitcher]
   );
 
   const renderEmptyState = () => {
@@ -318,6 +392,11 @@ function AnimeDashboardContent() {
             <Header onProfilePress={() => setCurrentTab('profile')} />
             <ProfileView onBack={() => setCurrentTab('home')} />
           </>
+        ) : currentTab === 'home' && homeSection === 'schedule' ? (
+          <ScheduleView
+            onSelectAnime={handleOpenAnime}
+            ListHeaderComponent={renderScheduleHeader}
+          />
         ) : (
           /* Discovery 2-Column Grid (Home) vs Vertical List (Favorites) */
           <FlatList
@@ -581,5 +660,34 @@ const styles = StyleSheet.create({
   },
   pressed: {
     opacity: 0.78,
+  },
+  homeSwitcherRow: {
+    flexDirection: 'row',
+    marginHorizontal: 16,
+    marginBottom: 8,
+    padding: 3,
+    borderRadius: 12,
+    borderWidth: 1,
+    gap: 4,
+  },
+  homeSwitchBtn: {
+    flex: 1,
+    height: 34,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  homeSwitchBtnActive: {
+    backgroundColor: '#FFBE1A',
+  },
+  homeSwitchText: {
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  homeSwitchTextActive: {
+    fontWeight: '800',
+  },
+  scheduleHeaderBleed: {
+    marginHorizontal: -16,
   },
 });

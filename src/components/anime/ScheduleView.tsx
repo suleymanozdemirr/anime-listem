@@ -1,247 +1,376 @@
-import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, ActivityIndicator, Pressable } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  FlatList,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { Image } from 'expo-image';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAnime } from '@/context/AnimeContext';
-import { StarIcon } from '@/components/icons/AppIcons';
-import { tenraiApi, TenraiAnimeItem } from '@/services/tenraiApi';
+import { getBottomBarInset } from '@/components/anime/CustomBottomBar';
+import { CheckIcon, StarIcon } from '@/components/icons/AppIcons';
+import {
+  ScheduleAnimeEntry,
+  ScheduleDayFilter,
+  tenraiApi,
+} from '@/services/tenraiApi';
+import type { AnimeItem } from '@/types/anime';
 
-interface DayGroup {
-  dayName: string;
-  items: TenraiAnimeItem[];
+interface ScheduleViewProps {
+  onSelectAnime?: (anime: AnimeItem) => void;
+  ListHeaderComponent?: React.ReactElement | (() => React.ReactElement) | null;
 }
 
-const DAY_TRANSLATIONS: Record<string, string> = {
-  mondays: 'Pazartesi',
-  tuesdays: 'Salı',
-  wednesdays: 'Çarşamba',
-  thursdays: 'Perşembe',
-  fridays: 'Cuma',
-  saturdays: 'Cumartesi',
-  sundays: 'Pazar',
-};
+const DAYS: { id: ScheduleDayFilter; label: string; short: string }[] = [
+  { id: 'monday', label: 'Pazartesi', short: 'Pzt' },
+  { id: 'tuesday', label: 'Salı', short: 'Sal' },
+  { id: 'wednesday', label: 'Çarşamba', short: 'Çar' },
+  { id: 'thursday', label: 'Perşembe', short: 'Per' },
+  { id: 'friday', label: 'Cuma', short: 'Cum' },
+  { id: 'saturday', label: 'Cumartesi', short: 'Cmt' },
+  { id: 'sunday', label: 'Pazar', short: 'Paz' },
+];
 
-export const ScheduleView: React.FC = () => {
-  const { isDarkMode } = useAnime();
-  const [scheduleGroups, setScheduleGroups] = useState<DayGroup[]>([]);
+function getTodayScheduleDay(): ScheduleDayFilter {
+  const jsDay = new Date().getDay(); // 0=Sun, 1=Mon, ...
+  const map: ScheduleDayFilter[] = [
+    'sunday',
+    'monday',
+    'tuesday',
+    'wednesday',
+    'thursday',
+    'friday',
+    'saturday',
+  ];
+  return map[jsDay] ?? 'monday';
+}
+
+export const ScheduleView: React.FC<ScheduleViewProps> = ({
+  onSelectAnime,
+  ListHeaderComponent,
+}) => {
+  const { isDarkMode, isInMyList, getAnimeFromList } = useAnime();
+  const insets = useSafeAreaInsets();
+  const bottomPadding = getBottomBarInset(insets.bottom);
+
+  const [selectedDay, setSelectedDay] = useState<ScheduleDayFilter>(
+    getTodayScheduleDay
+  );
+  const [entries, setEntries] = useState<ScheduleAnimeEntry[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [hasError, setHasError] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const textColor = isDarkMode ? '#FFFFFF' : '#18181B';
   const subColor = isDarkMode ? '#A1A1AA' : '#71717A';
   const cardBg = isDarkMode ? '#212225' : '#F9FAFB';
+  const surfaceBg = isDarkMode ? '#1E2026' : '#F4F4F5';
   const borderCol = isDarkMode ? '#2E3135' : '#E5E7EB';
 
-  const loadSchedule = async () => {
-    setIsLoading(true);
-    setHasError(false);
-    try {
-      const data = await tenraiApi.getSchedules();
-
-      // Group by broadcast day
-      const groupsMap = new Map<string, TenraiAnimeItem[]>();
-
-      data.forEach((item) => {
-        const rawDay = (item.broadcast?.day || 'Other').toLowerCase().trim();
-        const localizedDay = DAY_TRANSLATIONS[rawDay] || 'Diğer Günler';
-
-        if (!groupsMap.has(localizedDay)) {
-          groupsMap.set(localizedDay, []);
-        }
-        groupsMap.get(localizedDay)!.push(item);
-      });
-
-      const result: DayGroup[] = [];
-      groupsMap.forEach((items, dayName) => {
-        result.push({ dayName, items });
-      });
-
-      setScheduleGroups(result);
-    } catch (err) {
-      console.error('[ScheduleView] Error loading schedule:', err);
-      setHasError(true);
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  const loadSchedule = useCallback(
+    async (day: ScheduleDayFilter, asRefresh = false) => {
+      if (asRefresh) {
+        setIsRefreshing(true);
+      } else {
+        setIsLoading(true);
+      }
+      setErrorMsg(null);
+      try {
+        const data = await tenraiApi.getSchedules(day);
+        setEntries(data);
+      } catch (err: unknown) {
+        setErrorMsg(
+          err instanceof Error ? err.message : 'Yayın akışı alınamadı.'
+        );
+      } finally {
+        setIsLoading(false);
+        setIsRefreshing(false);
+      }
+    },
+    []
+  );
 
   useEffect(() => {
-    loadSchedule();
-  }, []);
+    loadSchedule(selectedDay, false);
+  }, [selectedDay, loadSchedule]);
 
-  return (
-    <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
-      <View style={styles.header}>
-        <View>
-          <Text style={[styles.mainTitle, { color: textColor }]}>Yayın Takvimi</Text>
-          <Text style={[styles.mainSubtitle, { color: subColor }]}>
-            Tenrai API canlı haftalık anime yayın akışı
-          </Text>
-        </View>
-        <Pressable
-          style={({ pressed }) => [
-            styles.refreshBtn,
-            { backgroundColor: isDarkMode ? '#27272A' : '#F4F4F5' },
-            pressed && { opacity: 0.7 },
-          ]}
-          onPress={loadSchedule}>
-          <Text style={[styles.refreshText, { color: textColor }]}>Yenile</Text>
-        </Pressable>
+  // Put items in user's list first
+  const sortedEntries = useMemo(() => {
+    return [...entries].sort((a, b) => {
+      const aIn = isInMyList(a.anime.id) ? 1 : 0;
+      const bIn = isInMyList(b.anime.id) ? 1 : 0;
+      return bIn - aIn;
+    });
+  }, [entries, isInMyList]);
+
+  const renderHeader = () => (
+    <View>
+      {typeof ListHeaderComponent === 'function'
+        ? ListHeaderComponent()
+        : ListHeaderComponent}
+
+      <View style={styles.sectionHeader}>
+        <Text style={[styles.mainTitle, { color: textColor }]}>Yayın Takvimi</Text>
+        <Text style={[styles.mainSubtitle, { color: subColor }]}>
+          Günlere göre Tenrai yayın akışı
+        </Text>
       </View>
 
-      {isLoading ? (
-        <View style={styles.loaderContainer}>
-          <ActivityIndicator size="large" color="#FFBE1A" />
-          <Text style={[styles.loaderText, { color: subColor }]}>
-            Yayın akışı Tenrai API'den yükleniyor...
-          </Text>
-        </View>
-      ) : hasError ? (
-        <View style={styles.errorContainer}>
-          <Text style={styles.errorEmoji}>⚠️</Text>
-          <Text style={[styles.errorTitle, { color: textColor }]}>Yayın akışı alınamadı</Text>
-          <Pressable style={styles.retryBtn} onPress={loadSchedule}>
-            <Text style={styles.retryBtnText}>Tekrar Dene</Text>
-          </Pressable>
-        </View>
-      ) : (
-        scheduleGroups.map((group) => (
-          <View key={group.dayName} style={styles.section}>
-            <Text style={styles.dayTitle}>{group.dayName}</Text>
-            {group.items.map((item) => {
-              const poster =
-                item.images?.webp?.image_url ||
-                item.images?.jpg?.image_url ||
-                'https://cdn.myanimelist.net/images/anime/1199/140683.jpg';
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.daysRow}>
+        {DAYS.map((day) => {
+          const isActive = selectedDay === day.id;
+          return (
+            <Pressable
+              key={day.id}
+              onPress={() => setSelectedDay(day.id)}
+              style={({ pressed }) => [
+                styles.dayChip,
+                isActive
+                  ? styles.dayChipActive
+                  : { backgroundColor: surfaceBg, borderColor: borderCol },
+                pressed && styles.pressed,
+              ]}>
+              <Text
+                style={[
+                  styles.dayChipText,
+                  isActive ? styles.dayChipTextActive : { color: subColor },
+                ]}>
+                {day.short}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+    </View>
+  );
 
-              const timeStr = item.broadcast?.time || 'Saat belirtilmedi';
+  const renderItem = ({ item }: { item: ScheduleAnimeEntry }) => {
+    const inList = isInMyList(item.anime.id);
+    const displayAnime = inList
+      ? getAnimeFromList(item.anime.id) || item.anime
+      : item.anime;
 
-              return (
-                <View
-                  key={item.mal_id}
-                  style={[styles.showCard, { backgroundColor: cardBg, borderColor: borderCol }]}>
-                  <Image source={poster} style={styles.showImage} contentFit="cover" />
-                  <View style={styles.showInfo}>
-                    <Text style={[styles.showTitle, { color: textColor }]} numberOfLines={1}>
-                      {item.title_english || item.title}
-                    </Text>
-                    <Text style={[styles.showEpisode, { color: '#F59E0B' }]}>
-                      {item.broadcast?.string || timeStr}
-                    </Text>
-                    <View style={styles.scoreRow}>
-                      <StarIcon size={12} color="#FFBE1A" />
-                      <Text style={[styles.scoreText, { color: subColor }]}>
-                        {item.score ? item.score.toFixed(2) : 'N/A'} • {item.type || 'TV'}
-                      </Text>
-                    </View>
-                  </View>
-                </View>
-              );
-            })}
+    return (
+      <Pressable
+        onPress={() => onSelectAnime?.(displayAnime)}
+        style={({ pressed }) => [
+          styles.showCard,
+          {
+            backgroundColor: cardBg,
+            borderColor: inList ? 'rgba(255, 190, 26, 0.45)' : borderCol,
+          },
+          pressed && styles.pressed,
+        ]}>
+        <View
+          style={[
+            styles.posterWrap,
+            { backgroundColor: surfaceBg, borderColor: borderCol },
+          ]}>
+          {displayAnime.image ? (
+            <Image
+              source={{ uri: displayAnime.image }}
+              style={styles.showImage}
+              contentFit="cover"
+            />
+          ) : (
+            <Text style={[styles.posterFallback, { color: subColor }]}>
+              {displayAnime.title.slice(0, 2).toUpperCase()}
+            </Text>
+          )}
+        </View>
+
+        <View style={styles.showInfo}>
+          <View style={styles.titleRow}>
+            <Text
+              style={[styles.showTitle, { color: textColor }]}
+              numberOfLines={2}>
+              {displayAnime.title}
+            </Text>
+            {inList && (
+              <View style={styles.inListBadge}>
+                <CheckIcon size={10} color="#18181B" />
+                <Text style={styles.inListBadgeText}>Listende</Text>
+              </View>
+            )}
           </View>
-        ))
-      )}
-    </ScrollView>
+
+          <Text style={styles.showTime} numberOfLines={1}>
+            {item.broadcastTime ? `${item.broadcastTime} (JST)` : item.broadcastString || 'Saat belirtilmedi'}
+          </Text>
+
+          <View style={styles.scoreRow}>
+            <StarIcon size={12} color="#FFBE1A" />
+            <Text style={[styles.scoreText, { color: subColor }]}>
+              {displayAnime.score > 0 ? displayAnime.score.toFixed(2) : '—'} •{' '}
+              {displayAnime.format}
+            </Text>
+          </View>
+        </View>
+      </Pressable>
+    );
+  };
+
+  return (
+    <FlatList
+      data={isLoading || errorMsg ? [] : sortedEntries}
+      keyExtractor={(entry) => entry.anime.id}
+      renderItem={renderItem}
+      ListHeaderComponent={renderHeader}
+      contentContainerStyle={[styles.container, { paddingBottom: bottomPadding }]}
+      showsVerticalScrollIndicator={false}
+      refreshControl={
+        <RefreshControl
+          refreshing={isRefreshing}
+          onRefresh={() => loadSchedule(selectedDay, true)}
+          tintColor="#FFBE1A"
+          colors={['#FFBE1A']}
+        />
+      }
+      ListEmptyComponent={
+        isLoading ? (
+          <View style={styles.centerState}>
+            <ActivityIndicator size="large" color="#FFBE1A" />
+            <Text style={[styles.stateSub, { color: subColor }]}>
+              Yayın akışı yükleniyor...
+            </Text>
+          </View>
+        ) : errorMsg ? (
+          <View style={styles.centerState}>
+            <Text style={[styles.stateTitle, { color: textColor }]}>
+              Yayın akışı alınamadı
+            </Text>
+            <Text style={[styles.stateSub, { color: subColor }]}>
+              {errorMsg}
+            </Text>
+            <Pressable
+              style={({ pressed }) => [styles.retryBtn, pressed && styles.pressed]}
+              onPress={() => loadSchedule(selectedDay, false)}>
+              <Text style={styles.retryBtnText}>Tekrar Dene</Text>
+            </Pressable>
+          </View>
+        ) : (
+          <View style={styles.centerState}>
+            <Text style={[styles.stateTitle, { color: textColor }]}>
+              Yayın Bulunamadı
+            </Text>
+            <Text style={[styles.stateSub, { color: subColor }]}>
+              Bu gün için kayıtlı yayın akışı bulunmuyor.
+            </Text>
+          </View>
+        )
+      }
+    />
   );
 };
 
 const styles = StyleSheet.create({
   container: {
     paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 90,
   },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 16,
+  sectionHeader: {
+    paddingTop: 6,
+    paddingBottom: 10,
   },
   mainTitle: {
-    fontSize: 22,
+    fontSize: 20,
     fontWeight: '800',
   },
   mainSubtitle: {
-    fontSize: 13,
+    fontSize: 12.5,
     marginTop: 2,
   },
-  refreshBtn: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 8,
-  },
-  refreshText: {
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  loaderContainer: {
-    paddingVertical: 60,
-    alignItems: 'center',
-    gap: 12,
-  },
-  loaderText: {
-    fontSize: 13,
-  },
-  errorContainer: {
-    paddingVertical: 60,
-    alignItems: 'center',
+  daysRow: {
     gap: 8,
+    paddingBottom: 14,
   },
-  errorEmoji: {
-    fontSize: 32,
+  dayChip: {
+    paddingHorizontal: 14,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  errorTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  retryBtn: {
+  dayChipActive: {
     backgroundColor: '#FFBE1A',
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 8,
-    marginTop: 8,
+    borderColor: '#FFBE1A',
   },
-  retryBtnText: {
+  dayChipText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+  },
+  dayChipTextActive: {
     color: '#18181B',
-    fontWeight: '700',
-    fontSize: 13,
-  },
-  section: {
-    marginBottom: 18,
-  },
-  dayTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#F59E0B',
-    marginBottom: 8,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
+    fontWeight: '800',
   },
   showCard: {
     flexDirection: 'row',
     alignItems: 'center',
     padding: 10,
-    borderRadius: 12,
+    borderRadius: 14,
     borderWidth: 1,
-    marginBottom: 8,
+    marginBottom: 10,
     gap: 12,
   },
+  posterWrap: {
+    width: 54,
+    height: 76,
+    borderRadius: 10,
+    borderWidth: 1,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   showImage: {
-    width: 50,
-    height: 70,
-    borderRadius: 8,
+    width: '100%',
+    height: '100%',
+  },
+  posterFallback: {
+    fontSize: 13,
+    fontWeight: '800',
   },
   showInfo: {
     flex: 1,
+    gap: 4,
+  },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 8,
   },
   showTitle: {
+    flex: 1,
     fontSize: 14,
     fontWeight: '700',
-    marginBottom: 4,
+    lineHeight: 19,
   },
-  showEpisode: {
+  inListBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: '#FFBE1A',
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  inListBadgeText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: '#18181B',
+  },
+  showTime: {
     fontSize: 12,
     fontWeight: '600',
-    marginBottom: 4,
+    color: '#F59E0B',
   },
   scoreRow: {
     flexDirection: 'row',
@@ -251,5 +380,35 @@ const styles = StyleSheet.create({
   scoreText: {
     fontSize: 12,
     fontWeight: '500',
+  },
+  centerState: {
+    paddingVertical: 56,
+    alignItems: 'center',
+    gap: 8,
+  },
+  stateTitle: {
+    fontSize: 15.5,
+    fontWeight: '800',
+  },
+  stateSub: {
+    fontSize: 13,
+    textAlign: 'center',
+  },
+  retryBtn: {
+    backgroundColor: '#FFBE1A',
+    paddingHorizontal: 18,
+    height: 40,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 6,
+  },
+  retryBtnText: {
+    color: '#18181B',
+    fontWeight: '800',
+    fontSize: 13.5,
+  },
+  pressed: {
+    opacity: 0.78,
   },
 });
