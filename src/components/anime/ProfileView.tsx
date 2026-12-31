@@ -11,7 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getBottomBarInset } from '@/components/anime/CustomBottomBar';
 import { useAnime } from '@/context/AnimeContext';
 import { useAuth } from '@/context/AuthContext';
-import { AuthModal, AuthModalMode } from '@/components/anime/AuthModal';
+import { GuestAuthScreen } from '@/components/anime/GuestAuthScreen';
 import { EditProfileModal } from '@/components/anime/EditProfileModal';
 import { FriendsModal } from '@/components/anime/FriendsModal';
 import { UserAvatar } from '@/components/anime/UserAvatar';
@@ -28,8 +28,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onBack }) => {
   const { user, profile, isLoading: isAuthLoading, signOut } = useAuth();
   const insets = useSafeAreaInsets();
 
-  const [authModalVisible, setAuthModalVisible] = useState(false);
-  const [authModalMode, setAuthModalMode] = useState<AuthModalMode>('register');
   const [editProfileVisible, setEditProfileVisible] = useState(false);
   const [friendsModalVisible, setFriendsModalVisible] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
@@ -46,16 +44,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onBack }) => {
       ? ((stats.episodesWatched * MINUTES_PER_EPISODE) / (60 * 24)).toFixed(1)
       : '0';
 
-  const openAuthModal = (mode: AuthModalMode) => {
-    setAuthModalMode(mode);
-    setAuthModalVisible(true);
-  };
-
   const handleOpenFriends = () => {
-    if (!user) {
-      openAuthModal('login');
-      return;
-    }
+    if (!user) return;
     setFriendsModalVisible(true);
   };
 
@@ -80,6 +70,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onBack }) => {
     { label: 'Beklemede', count: stats.onHold, color: '#8B5CF6' },
     { label: 'Bırakıldı', count: stats.dropped, color: '#EF4444' },
   ];
+
+  if (!isAuthLoading && !user) {
+    return <GuestAuthScreen onClose={onBack} />;
+  }
 
   return (
     <ScrollView
@@ -146,44 +140,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onBack }) => {
           </View>
         </View>
       ) : (
-        /* Guest Profile */
-        <View style={[styles.guestCard, { backgroundColor: cardBg, borderColor: borderCol }]}>
-          <View style={styles.profileTopRow}>
-            <UserAvatar size={64} borderColor="#FFBE1A" borderWidth={2} />
-            <View style={styles.profileDetails}>
-              <Text style={[styles.userName, { color: textColor }]}>
-                Misafir Kullanıcı
-              </Text>
-              <Text style={[styles.guestTag, { color: subColor }]}>
-                Uygulamayı şu anda misafir olarak kullanıyorsun.
-              </Text>
-            </View>
-          </View>
-
-          <Text style={[styles.guestBenefits, { color: subColor }]}>
-            Hesap oluşturarak anime listeni bulutta güvenle saklayabilir ve farklı
-            cihazlardan listene ulaşabilirsin.
-          </Text>
-
-          <View style={styles.guestActions}>
-            <Pressable
-              onPress={() => openAuthModal('register')}
-              style={({ pressed }) => [styles.primaryBtn, pressed && styles.pressed]}>
-              <Text style={styles.primaryBtnText}>Hesap Oluştur</Text>
-            </Pressable>
-
-            <Pressable
-              onPress={() => openAuthModal('login')}
-              style={({ pressed }) => [
-                styles.secondaryBtn,
-                { backgroundColor: secondaryBtnBg, borderColor: borderCol },
-                pressed && styles.pressed,
-              ]}>
-              <Text style={[styles.secondaryBtnText, { color: textColor }]}>
-                Giriş Yap
-              </Text>
-            </Pressable>
-          </View>
+        <View style={[styles.profileCard, { backgroundColor: cardBg, borderColor: borderCol }]}>
+          <ActivityIndicator size="small" color="#FFBE1A" />
         </View>
       )}
 
@@ -269,13 +227,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onBack }) => {
           </View>
         ))}
       </View>
-
-      {/* Auth Modal (Register / Login) */}
-      <AuthModal
-        visible={authModalVisible}
-        initialMode={authModalMode}
-        onClose={() => setAuthModalVisible(false)}
-      />
 
       {/* Edit Profile Modal (Authenticated only) */}
       <EditProfileModal

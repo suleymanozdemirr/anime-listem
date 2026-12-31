@@ -11,6 +11,7 @@ import {
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAnime, AnimeProvider } from '@/context/AnimeContext';
+import { useAuth } from '@/context/AuthContext';
 import { Header } from '@/components/anime/Header';
 import { SearchBar } from '@/components/anime/SearchBar';
 import { ListsHeader } from '@/components/anime/ListsHeader';
@@ -21,6 +22,7 @@ import { AnimeDetailModal } from '@/components/anime/AnimeDetailModal';
 import { GuestMigrationModal } from '@/components/anime/GuestMigrationModal';
 import { UsernameSetupModal } from '@/components/anime/UsernameSetupModal';
 import { ScheduleView } from '@/components/anime/ScheduleView';
+import { GuestAuthScreen } from '@/components/anime/GuestAuthScreen';
 import { ProfileView } from '@/components/anime/ProfileView';
 import {
   CustomBottomBar,
@@ -33,6 +35,7 @@ import { AnimeItem } from '@/types/anime';
 const EMPTY_ANIME_LIST: AnimeItem[] = [];
 
 function AnimeDashboardContent() {
+  const { user, isLoading: isAuthLoading } = useAuth();
   const {
     filteredMyList,
     filteredCatalog,
@@ -368,6 +371,17 @@ function AnimeDashboardContent() {
       </View>
     );
   }, [currentTab, isLoadingMoreCatalog, isLoadingMoreSearch]);
+
+  const isGuestAuthView = currentTab === 'profile' && !isAuthLoading && !user;
+
+  if (isGuestAuthView) {
+    return (
+      <View style={styles.rootContainer}>
+        <GuestAuthScreen onClose={() => setCurrentTab('home')} />
+        <UsernameSetupModal />
+      </View>
+    );
+  }
 
   return (
     <View style={[styles.rootContainer, { backgroundColor: bgColor }]}>
