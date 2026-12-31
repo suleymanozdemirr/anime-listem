@@ -20,7 +20,6 @@ WebBrowser.maybeCompleteAuthSession();
 export interface AuthActionResult {
   ok: boolean;
   message: string;
-  needsEmailVerification?: boolean;
 }
 
 interface AuthContextType {
@@ -33,7 +32,6 @@ interface AuthContextType {
   signUp: (email: string, password: string) => Promise<AuthActionResult>;
   signIn: (email: string, password: string) => Promise<AuthActionResult>;
   signInWithGoogle: () => Promise<AuthActionResult>;
-  resetPassword: (email: string) => Promise<AuthActionResult>;
   refreshProfile: () => Promise<void>;
   applyProfileUpdate: (nextProfile: ProfileRow) => void;
   clearAuthError: () => void;
@@ -237,7 +235,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
         return {
           ok: true,
-          needsEmailVerification: false,
           message:
             'Hesabınız başarıyla oluşturuldu! Şimdi e-posta ve şifrenizle giriş yapabilirsiniz.',
         };
@@ -371,40 +368,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     []
   );
 
-  const resetPassword = useCallback(
-    async (email: string): Promise<AuthActionResult> => {
-      if (!supabase || !isSupabaseConfigured) {
-        return { ok: false, message: 'Supabase bağlantısı yapılandırılmamış.' };
-      }
-
-      try {
-        const { error } = await supabase.auth.resetPasswordForEmail(email.trim());
-        if (error) {
-          console.warn('[AuthContext] resetPassword error:', {
-            status: error.status,
-            code: error.code,
-            message: error.message,
-          });
-          return {
-            ok: false,
-            message: mapAuthErrorToTurkish(error.message, error.code, error.status),
-          };
-        }
-        return {
-          ok: true,
-          message:
-            'Şifre sıfırlama bağlantısı e-posta adresinize gönderildi. Gelen kutunuzu kontrol edin.',
-        };
-      } catch {
-        return {
-          ok: false,
-          message: 'Şifre sıfırlama isteği gönderilemedi.',
-        };
-      }
-    },
-    []
-  );
-
   const refreshProfile = useCallback(async () => {
     if (session?.user) {
       await loadUserProfile(session.user.id, true);
@@ -451,7 +414,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     signUp,
     signIn,
     signInWithGoogle,
-    resetPassword,
     refreshProfile,
     applyProfileUpdate,
     clearAuthError,

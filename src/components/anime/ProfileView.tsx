@@ -30,6 +30,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onBack }) => {
 
   const [editProfileVisible, setEditProfileVisible] = useState(false);
   const [friendsModalVisible, setFriendsModalVisible] = useState(false);
+  const [isAuthScreenVisible, setIsAuthScreenVisible] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
 
   const textColor = isDarkMode ? '#FFFFFF' : '#18181B';
@@ -45,7 +46,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onBack }) => {
       : '0';
 
   const handleOpenFriends = () => {
-    if (!user) return;
+    if (!user) {
+      setIsAuthScreenVisible(true);
+      return;
+    }
     setFriendsModalVisible(true);
   };
 
@@ -71,8 +75,15 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onBack }) => {
     { label: 'Bırakıldı', count: stats.dropped, color: '#EF4444' },
   ];
 
-  if (!isAuthLoading && !user) {
-    return <GuestAuthScreen onClose={onBack} />;
+  if ((!isAuthLoading && !user) || (isAuthScreenVisible && !user)) {
+    return (
+      <GuestAuthScreen
+        onClose={() => {
+          setIsAuthScreenVisible(false);
+          onBack?.();
+        }}
+      />
+    );
   }
 
   return (
@@ -258,12 +269,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     gap: 14,
   },
-  guestCard: {
-    padding: 16,
-    borderRadius: 16,
-    borderWidth: 1,
-    gap: 12,
-  },
   accountCard: {
     padding: 16,
     borderRadius: 16,
@@ -275,27 +280,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 14,
   },
-  avatar: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    borderWidth: 2,
-    borderColor: '#FFBE1A',
-  },
-  avatarFallback: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    borderWidth: 2,
-    borderColor: '#FFBE1A',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarInitial: {
-    fontSize: 24,
-    fontWeight: '800',
-    color: '#FFBE1A',
-  },
   profileDetails: {
     flex: 1,
     gap: 3,
@@ -306,19 +290,6 @@ const styles = StyleSheet.create({
   },
   userHandle: {
     fontSize: 13,
-  },
-  guestTag: {
-    fontSize: 12.5,
-    lineHeight: 17,
-  },
-  guestBenefits: {
-    fontSize: 13,
-    lineHeight: 18,
-  },
-  guestActions: {
-    flexDirection: 'row',
-    gap: 10,
-    marginTop: 2,
   },
   primaryBtn: {
     flex: 1,
@@ -332,18 +303,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '800',
     color: '#18181B',
-  },
-  secondaryBtn: {
-    flex: 1,
-    height: 44,
-    borderRadius: 12,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  secondaryBtnText: {
-    fontSize: 14,
-    fontWeight: '700',
   },
   accountActionsRow: {
     flexDirection: 'row',

@@ -50,11 +50,11 @@ export const GuestMigrationModal: React.FC = () => {
           {isMigrationPromptVisible ? (
             <>
               <Text style={[styles.title, { color: textCol }]}>
-                Misafir listen hazır!
+                Misafir listen hesabına aktarılsın mı?
               </Text>
               <Text style={[styles.desc, { color: subCol }]}>
-                Misafir modunda eklediğin animeleri hesabına aktarabilirsin. Böylece
-                farklı cihazlardan da listene erişebilirsin.
+                Listendeki animeler, bölüm ilerlemelerin ve favorilerin hesabına
+                aktarılacak. Hesabındaki kayıtlar silinmez.
               </Text>
               <View style={[styles.countPill, { backgroundColor: secondaryBg }]}>
                 <Text style={[styles.countText, { color: textCol }]}>
@@ -79,7 +79,7 @@ export const GuestMigrationModal: React.FC = () => {
                 {isMigratingGuestList ? (
                   <ActivityIndicator size="small" color="#18181B" />
                 ) : (
-                  <Text style={styles.primaryBtnText}>Listeyi Hesabıma Aktar</Text>
+                  <Text style={styles.primaryBtnText}>Aktar</Text>
                 )}
               </Pressable>
 
@@ -92,7 +92,7 @@ export const GuestMigrationModal: React.FC = () => {
                   pressed && styles.pressed,
                 ]}>
                 <Text style={[styles.secondaryBtnText, { color: textCol }]}>
-                  Şimdilik Geç
+                  Şimdi değil
                 </Text>
               </Pressable>
             </>

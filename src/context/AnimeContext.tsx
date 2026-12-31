@@ -38,15 +38,6 @@ async function readGuestListFromStorage(): Promise<AnimeItem[] | null> {
   }
 }
 
-async function readGuestDirtyFlag(): Promise<boolean> {
-  if (isWebSSR()) return false;
-  try {
-    return (await AsyncStorage.getItem(GUEST_DIRTY_STORAGE_KEY)) === '1';
-  } catch {
-    return false;
-  }
-}
-
 async function markGuestListDirty(): Promise<void> {
   if (isWebSSR()) return;
   try {
@@ -82,6 +73,56 @@ function toFriendlyListError(err: unknown, fallback: string): string {
     return 'Bu işlem için yetkiniz bulunmuyor.';
   }
   return fallback;
+}
+
+function toFriendlyMigrationError(err: unknown): string {
+  const msg = err instanceof Error ? err.message.toLowerCase() : '';
+  if (
+    msg.includes('network') ||
+    msg.includes('fetch') ||
+    msg.includes('timeout') ||
+    msg.includes('internet') ||
+    msg.includes('bağlantı') ||
+    msg.includes('baglanti')
+  ) {
+    return 'İnternet bağlantısı kurulamadı. Misafir listen korundu, lütfen tekrar deneyin.';
+  }
+  if (msg.includes('oturum') || msg.includes('jwt') || msg.includes('auth')) {
+    return 'Oturum doğrulanamadı. Misafir listen korundu, lütfen tekrar giriş yapın.';
+  }
+  if (msg.includes('42501') || msg.includes('permission') || msg.includes('rls')) {
+    return 'Bu işlem için yetkiniz bulunmuyor. Misafir listen korundu.';
+  }
+  return 'Aktarım tamamlanamadı. Misafir listen korundu, lütfen tekrar deneyin.';
+}
+
+const DEFAULT_GENERATED_USERNAME_REGEX = /^user_[0-9a-f]{32}$/;
+
+function isUsernameReady(username?: string | null): boolean {
+  const trimmed = username?.trim();
+  return Boolean(trimmed && !DEFAULT_GENERATED_USERNAME_REGEX.test(trimmed));
+}
+
+function mergeGuestItemsForMigration(guestItems: AnimeItem[]): AnimeItem[] {
+  const merged = new Map<string, AnimeItem>();
+  for (const item of guestItems) {
+    const existing = merged.get(item.id);
+    if (!existing) {
+      merged.set(item.id, item);
+      continue;
+    }
+    const existingWatched = Math.max(0, existing.watchedEpisodes || 0);
+    const nextWatched = Math.max(0, item.watchedEpisodes || 0);
+    const useNextProgress = nextWatched > existingWatched;
+    merged.set(item.id, {
+      ...existing,
+      ...(useNextProgress
+        ? { watchedEpisodes: nextWatched, status: item.status }
+        : {}),
+      isFavorite: Boolean(existing.isFavorite || item.isFavorite),
+    });
+  }
+  return Array.from(merged.values());
 }
 import {
   AnimeItem,
@@ -200,7 +241,7 @@ const AnimeContext = createContext<AnimeContextType | undefined>(undefined);
 const SearchQueryContext = createContext<SearchQueryContextType | undefined>(undefined);
 
 export const AnimeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { user, isConfigured } = useAuth();
+  const { user, profile, isConfigured } = useAuth();
   const isAuthenticated = Boolean(user && isConfigured);
 
   // User's personal list ("Listem")
@@ -208,6 +249,9 @@ export const AnimeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [isLoadingMyList, setIsLoadingMyList] = useState<boolean>(false);
   const [myListError, setMyListError] = useState<string | null>(null);
   const [guestStorageLoaded, setGuestStorageLoaded] = useState<boolean>(false);
+  const [accountLoadedForUserId, setAccountLoadedForUserId] = useState<string | null>(null);
+  const migrationPromptedUserIdRef = useRef<string | null>(null);
+  const migrationInFlightRef = useRef<boolean>(false);
 
   // Guest -> Account Migration State
   const [isMigrationPromptVisible, setIsMigrationPromptVisible] = useState<boolean>(false);
@@ -387,6 +431,8 @@ export const AnimeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       // Clear any previous account data & restore local guest list
       setIsMigrationPromptVisible(false);
       setPendingGuestCount(0);
+      setAccountLoadedForUserId(null);
+      migrationPromptedUserIdRef.current = null;
       setMyList([]);
       setMyListError(null);
       setIsLoadingMyList(true);
@@ -411,13 +457,15 @@ export const AnimeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
 
     // Authenticated user: clear local/previous memory & load from Supabase
-    // Note: Keep guest storage intact in AsyncStorage; do not prompt/migrate in this step.
+    // Keep guest storage intact in AsyncStorage until the user confirms migration.
+    const currentUserId = user?.id ?? null;
     setGuestStorageLoaded(false);
     setMyList([]);
     setIsLoadingMyList(true);
     setMyListError(null);
     setPendingGuestCount(0);
     setIsMigrationPromptVisible(false);
+    setAccountLoadedForUserId(null);
 
     supabaseAnimeService
       .fetchUserAnimeList()
@@ -432,13 +480,48 @@ export const AnimeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         );
       })
       .finally(() => {
-        if (isMounted) setIsLoadingMyList(false);
+        if (!isMounted) return;
+        setIsLoadingMyList(false);
+        setAccountLoadedForUserId(currentUserId);
       });
 
     return () => {
       isMounted = false;
     };
   }, [isAuthenticated, user?.id]);
+
+  // Prompt guest-list migration after login/sign-up once the username is ready.
+  useEffect(() => {
+    if (!isAuthenticated) {
+      migrationPromptedUserIdRef.current = null;
+      return;
+    }
+
+    const userId = user?.id;
+    if (!userId) return;
+    if (accountLoadedForUserId !== userId) return;
+    if (!profile || !isUsernameReady(profile.username)) return;
+    if (migrationPromptedUserIdRef.current === userId) return;
+
+    let cancelled = false;
+
+    readGuestListFromStorage()
+      .then((guestItems) => {
+        if (cancelled) return;
+        migrationPromptedUserIdRef.current = userId;
+        if (!guestItems || guestItems.length === 0) return;
+        setPendingGuestCount(guestItems.length);
+        setMigrationMessage(null);
+        setIsMigrationPromptVisible(true);
+      })
+      .catch(() => {
+        if (!cancelled) migrationPromptedUserIdRef.current = userId;
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthenticated, user?.id, profile, accountLoadedForUserId]);
 
   // Persist guest changes automatically to AsyncStorage (never while authenticated)
   useEffect(() => {
@@ -980,60 +1063,100 @@ export const AnimeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, [myList]);
 
   const migrateGuestListToAccount = useCallback(async () => {
-    if (!isAuthenticated || isMigratingGuestList) return;
+    if (!isAuthenticated || migrationInFlightRef.current) return;
 
+    migrationInFlightRef.current = true;
     setIsMigratingGuestList(true);
     setMigrationMessage(null);
 
     try {
-      const guestItems = await readGuestListFromStorage();
-      if (!guestItems || guestItems.length === 0) {
+      const guestRaw = await readGuestListFromStorage();
+      if (!guestRaw || guestRaw.length === 0) {
         setIsMigrationPromptVisible(false);
         setPendingGuestCount(0);
         return;
       }
 
-      // Fetch authoritative account list so existing account entries are NEVER overwritten
+      // Fetch authoritative account list; existing account records are never deleted.
       const accountItems = await supabaseAnimeService.fetchUserAnimeList();
-      const accountIds = new Set(accountItems.map((item) => item.id));
-      const toImport = guestItems.filter((item) => !accountIds.has(item.id));
+      const accountById = new Map(accountItems.map((item) => [item.id, item]));
+      const guestItems = mergeGuestItemsForMigration(guestRaw);
+      const mergedAccountById = new Map(accountById);
+      let importedCount = 0;
+      let updatedCount = 0;
 
-      const importedItems: AnimeItem[] = [];
-      for (const item of toImport) {
-        const saved = await supabaseAnimeService.upsertUserAnime(item);
-        importedItems.push(saved);
+      for (const guestItem of guestItems) {
+        const existing = accountById.get(guestItem.id);
+
+        if (!existing) {
+          const saved = await supabaseAnimeService.upsertUserAnime(guestItem);
+          mergedAccountById.set(saved.id, saved);
+          importedCount += 1;
+          continue;
+        }
+
+        const guestWatched = Math.max(0, guestItem.watchedEpisodes || 0);
+        const accountWatched = Math.max(0, existing.watchedEpisodes || 0);
+        const guestHasHigherProgress = guestWatched > accountWatched;
+        const mergedFavorite = Boolean(existing.isFavorite || guestItem.isFavorite);
+
+        const updates: {
+          watchedEpisodes?: number;
+          status?: AnimeItem['status'];
+          isFavorite?: boolean;
+        } = {};
+
+        if (guestHasHigherProgress) {
+          updates.watchedEpisodes = guestItem.watchedEpisodes;
+          updates.status = guestItem.status;
+        }
+        if (mergedFavorite && !existing.isFavorite) {
+          updates.isFavorite = true;
+        }
+
+        if (Object.keys(updates).length === 0) continue;
+
+        await supabaseAnimeService.updateUserTracking(guestItem.id, updates);
+        mergedAccountById.set(guestItem.id, {
+          ...existing,
+          ...(guestHasHigherProgress
+            ? {
+                watchedEpisodes: guestItem.watchedEpisodes,
+                status: guestItem.status,
+              }
+            : {}),
+          ...(mergedFavorite ? { isFavorite: true } : {}),
+        });
+        updatedCount += 1;
       }
 
-      // Update UI state keeping existing account items first + newly imported guest items
-      setMyList([...accountItems, ...importedItems]);
-
-      // ONLY clear guest storage after all inserts succeed completely
+      // ONLY clear guest storage after every account write succeeds completely.
       await clearGuestListFromStorage();
+
+      setMyList(Array.from(mergedAccountById.values()));
       setIsMigrationPromptVisible(false);
       setPendingGuestCount(0);
       setMigrationMessage({
         type: 'success',
         text:
-          importedItems.length > 0
-            ? `${importedItems.length} anime hesabına başarıyla aktarıldı.`
+          importedCount > 0 || updatedCount > 0
+            ? `Misafir listen hesabına aktarıldı (${importedCount} yeni anime, ${updatedCount} güncelleme).`
             : 'Misafir listendeki animeler hesabında zaten kayıtlı.',
       });
     } catch (err: unknown) {
-      // Guest data is NOT deleted on error
+      // Guest data is NOT deleted on error; keep prompt visible so user can retry.
       setMigrationMessage({
         type: 'error',
-        text:
-          err instanceof Error
-            ? `Aktarım tamamlanamadı: ${err.message}`
-            : 'Aktarım sırasında bir hata oluştu. Misafir listen korundu.',
+        text: toFriendlyMigrationError(err),
       });
     } finally {
+      migrationInFlightRef.current = false;
       setIsMigratingGuestList(false);
     }
-  }, [isAuthenticated, isMigratingGuestList]);
+  }, [isAuthenticated]);
 
   const dismissMigrationPrompt = useCallback(() => {
-    // Keep guest list intact in AsyncStorage when user chooses "Şimdilik Geç"
+    // Keep guest list intact in AsyncStorage when user chooses "Şimdi değil".
     setIsMigrationPromptVisible(false);
   }, []);
 

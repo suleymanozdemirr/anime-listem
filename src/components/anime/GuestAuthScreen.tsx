@@ -131,14 +131,12 @@ export const GuestAuthScreen: React.FC<GuestAuthScreenProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
-  const [verificationSent, setVerificationSent] = useState(false);
 
   const switchMode = (nextMode: GuestAuthMode) => {
     if (isSubmitting) return;
     setMode(nextMode);
     setErrorMsg(null);
     setInfoMsg(null);
-    setVerificationSent(false);
     setPassword('');
     setConfirmPassword('');
     setShowPassword(false);
@@ -183,11 +181,6 @@ export const GuestAuthScreen: React.FC<GuestAuthScreenProps> = ({
         const res = await signUp(trimmedEmail, password);
         if (!res.ok) {
           setErrorMsg(res.message);
-          return;
-        }
-        if (res.needsEmailVerification) {
-          setVerificationSent(true);
-          setInfoMsg(res.message);
           return;
         }
         setMode('login');
@@ -268,23 +261,7 @@ export const GuestAuthScreen: React.FC<GuestAuthScreenProps> = ({
                 : 'Yeni hesap oluştur'}
             </Text>
 
-            {verificationSent ? (
-              <View style={styles.verificationCard}>
-                <Text style={styles.verificationTitle}>
-                  Doğrulama E-postası Gönderildi
-                </Text>
-                <Text style={styles.verificationDesc}>{infoMsg}</Text>
-                <Pressable
-                  onPress={() => switchMode('login')}
-                  style={({ pressed }) => [
-                    styles.primaryBtn,
-                    pressed && styles.pressed,
-                  ]}>
-                  <Text style={styles.primaryBtnText}>Giriş Yap</Text>
-                </Pressable>
-              </View>
-            ) : (
-              <View style={styles.formStack}>
+            <View style={styles.formStack}>
                 {/* Google OAuth White Pill Button */}
                 <Pressable
                   onPress={handleGoogleSignIn}
@@ -428,7 +405,6 @@ export const GuestAuthScreen: React.FC<GuestAuthScreenProps> = ({
                   </Pressable>
                 </View>
               </View>
-            )}
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -607,24 +583,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
     lineHeight: 18,
-  },
-  verificationCard: {
-    backgroundColor: AUTH_THEME.card,
-    borderWidth: 1,
-    borderColor: AUTH_THEME.border,
-    borderRadius: 16,
-    padding: 18,
-    gap: 12,
-  },
-  verificationTitle: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: AUTH_THEME.text,
-  },
-  verificationDesc: {
-    fontSize: 13.5,
-    lineHeight: 19,
-    color: AUTH_THEME.muted,
   },
   disabledBtn: {
     opacity: 0.6,
