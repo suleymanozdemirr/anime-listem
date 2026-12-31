@@ -6,7 +6,6 @@ import {
   ScrollView,
   Pressable,
   ActivityIndicator,
-  Alert,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getBottomBarInset } from '@/components/anime/CustomBottomBar';
@@ -54,14 +53,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onBack }) => {
 
   const handleOpenFriends = () => {
     if (!user) {
-      Alert.alert(
-        'Giriş Gerekli',
-        'Arkadaşlar özelliğini kullanmak için giriş yapmalısınız.',
-        [
-          { text: 'Vazgeç', style: 'cancel' },
-          { text: 'Giriş Yap', onPress: () => openAuthModal('login') },
-        ]
-      );
+      openAuthModal('login');
       return;
     }
     setFriendsModalVisible(true);

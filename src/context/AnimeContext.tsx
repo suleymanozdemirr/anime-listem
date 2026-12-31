@@ -387,6 +387,7 @@ export const AnimeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       // Clear any previous account data & restore local guest list
       setIsMigrationPromptVisible(false);
       setPendingGuestCount(0);
+      setMyList([]);
       setMyListError(null);
       setIsLoadingMyList(true);
 
@@ -410,27 +411,19 @@ export const AnimeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
 
     // Authenticated user: clear local/previous memory & load from Supabase
+    // Note: Keep guest storage intact in AsyncStorage; do not prompt/migrate in this step.
     setGuestStorageLoaded(false);
     setMyList([]);
     setIsLoadingMyList(true);
     setMyListError(null);
+    setPendingGuestCount(0);
+    setIsMigrationPromptVisible(false);
 
-    Promise.all([
-      supabaseAnimeService.fetchUserAnimeList(),
-      readGuestListFromStorage(),
-      readGuestDirtyFlag(),
-    ])
-      .then(([accountItems, guestItems, isGuestDirty]) => {
+    supabaseAnimeService
+      .fetchUserAnimeList()
+      .then((accountItems) => {
         if (!isMounted) return;
         setMyList(accountItems);
-
-        if (isGuestDirty && guestItems && guestItems.length > 0) {
-          setPendingGuestCount(guestItems.length);
-          setIsMigrationPromptVisible(true);
-        } else {
-          setPendingGuestCount(0);
-          setIsMigrationPromptVisible(false);
-        }
       })
       .catch((err: unknown) => {
         if (!isMounted) return;
